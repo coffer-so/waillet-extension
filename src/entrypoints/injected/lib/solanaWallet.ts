@@ -18,6 +18,7 @@ import type {
 } from '@wallet-standard/features'
 import bs58 from 'bs58'
 
+import { SOLANA_CHAIN } from '@/shared/config/chains'
 import { RpcError } from '@/shared/lib/messaging/protocol'
 import type { SolanaDappParams, SolanaDappResults } from '@/shared/types/dapp'
 
@@ -34,8 +35,7 @@ type SolanaFeatures = StandardConnectFeature &
   SolanaSignTransactionFeature &
   SolanaSignAndSendTransactionFeature
 
-const SOLANA_MAINNET = 'solana:mainnet'
-const CHAINS = [SOLANA_MAINNET] as const
+const CHAINS = [SOLANA_CHAIN] as const
 const TRANSACTION_VERSIONS = ['legacy', 0] as const
 const ACCOUNT_FEATURES = [
   'solana:signIn',
@@ -90,7 +90,7 @@ export const createSolanaWallet = (bridge: Bridge): Wallet => {
   }
 
   const assertChain = (chain: string | undefined) => {
-    if (chain !== undefined && chain !== SOLANA_MAINNET) {
+    if (chain !== undefined && chain !== SOLANA_CHAIN) {
       throw rpcError(RpcError.chainNotAllowed)
     }
   }

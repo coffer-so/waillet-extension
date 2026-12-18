@@ -23,3 +23,23 @@ describe('injected entrypoint', () => {
     expect(pageWindow.solana).toMatchObject({ name: 'CWallet' })
   })
 })
+
+describe('injected EVM provider', () => {
+  afterEach(() => {
+    delete pageWindow.ethereum
+    delete pageWindow.solana
+    delete pageWindow.cwallet
+  })
+
+  it('does not overwrite an existing window.ethereum', () => {
+    const existing = { isMetaMask: true }
+    pageWindow.ethereum = existing
+    injected.main()
+    expect(pageWindow.ethereum).toBe(existing)
+  })
+
+  it('defines window.ethereum when absent', () => {
+    injected.main()
+    expect(pageWindow.ethereum).toMatchObject({ isCWallet: true })
+  })
+})
