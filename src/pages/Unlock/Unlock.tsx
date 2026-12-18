@@ -11,6 +11,7 @@ import { Icon } from '@/shared/ui/Icon'
 import { InputField } from '@/shared/ui/InputField'
 
 import { UnlockCopyDictionary } from './lib/UnlockCopyDictionary'
+import { withFade } from './lib/withFade'
 import { unlockSchema } from './lib/unlockSchema'
 import s from './Unlock.module.scss'
 
@@ -27,9 +28,9 @@ export const Unlock = () => {
     defaultValues: { password: '' },
   })
 
-  const onSubmit = handleSubmit(async (values) => {
+  const attemptUnlock = async (password: string) => {
     try {
-      await unlock(values.password)
+      await unlock(password)
     } catch (error) {
       if (error instanceof WrongPasswordError) {
         setError(
@@ -40,9 +41,14 @@ export const Unlock = () => {
       } else {
         setError('root', { message: UnlockCopyDictionary.failed })
       }
-      return
+      return false
     }
-    void navigate(AppRoutes.home, { replace: true })
+    await navigate(AppRoutes.home, { replace: true })
+    return true
+  }
+
+  const onSubmit = handleSubmit(async (values) => {
+    await withFade(() => attemptUnlock(values.password))
   })
 
   return (

@@ -251,3 +251,9 @@ body {
   width: 100%;
   min-height: 100vh;
 }
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: ease-out;
+}
