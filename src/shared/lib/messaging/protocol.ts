@@ -3,11 +3,11 @@ import { z } from 'zod'
 import type { ChainId } from '@/shared/types/chain'
 
 export const Channel = {
-  page: 'cwallet:page',
-  content: 'cwallet:content',
-  dapp: 'cwallet:dapp',
-  approval: 'cwallet:approval',
-  session: 'cwallet:session',
+  page: 'waillet:page',
+  content: 'waillet:content',
+  dapp: 'waillet:dapp',
+  approval: 'waillet:approval',
+  session: 'waillet:session',
 } as const
 
 export type ChannelName = (typeof Channel)[keyof typeof Channel]

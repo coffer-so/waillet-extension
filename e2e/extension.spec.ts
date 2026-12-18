@@ -110,7 +110,7 @@ test('signs an agent transfer plan against an intercepted RPC', async () => {
 test('answers a chat message from the local backend', async () => {
   test.skip(
     !(await backendUp()),
-    'Local CWallet backend is not running on 127.0.0.1:8787'
+    'Local Waillet backend is not running on 127.0.0.1:8787'
   )
   const { context, extensionId } = await launchExtension()
   await mockSolanaRpc(context)

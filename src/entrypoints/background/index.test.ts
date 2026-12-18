@@ -89,11 +89,11 @@ describe('background entrypoint', () => {
 
   it('sweeps the session stash on the lock alarm', async () => {
     background.main()
-    expect(await browser.alarms.get('cwallet-lock')).toMatchObject({
+    expect(await browser.alarms.get('waillet-lock')).toMatchObject({
       periodInMinutes: 0.5,
     })
     await fakeBrowser.alarms.onAlarm.trigger({
-      name: 'cwallet-lock',
+      name: 'waillet-lock',
       scheduledTime: Date.now(),
       periodInMinutes: 0.5,
       persistAcrossSessions: false,

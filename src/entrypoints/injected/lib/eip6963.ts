@@ -3,9 +3,9 @@ import { BRAND_ICON } from './brandIcon'
 export const announceEip6963 = (provider: unknown) => {
   const info = Object.freeze({
     uuid: crypto.randomUUID(),
-    name: 'CWallet',
+    name: 'Waillet',
     icon: BRAND_ICON,
-    rdns: 'so.coffer.cwallet',
+    rdns: 'so.coffer.waillet',
   })
   const detail = Object.freeze({ info, provider })
   const announce = () => {

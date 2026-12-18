@@ -5,7 +5,7 @@ export const ResetWalletCopyDictionary = {
   action: 'Reset wallet',
   confirmTitle: 'Reset wallet?',
   confirmBody:
-    'CWallet forgets this wallet on this device. Only your recovery phrase can restore it.',
+    'Waillet forgets this wallet on this device. Only your recovery phrase can restore it.',
   confirm: 'Reset',
   cancel: 'Cancel',
   failed: 'Could not reset the wallet. Try again.',

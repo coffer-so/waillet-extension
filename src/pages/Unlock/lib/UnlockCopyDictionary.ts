@@ -1,6 +1,6 @@
 export const UnlockCopyDictionary = {
   title: 'Welcome back',
-  subtitle: 'Enter your password to unlock CWallet.',
+  subtitle: 'Enter your password to unlock Waillet.',
   passwordLabel: 'Password',
   passwordRequired: 'Enter your password',
   wrongPassword: 'Wrong password',

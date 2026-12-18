@@ -13,7 +13,7 @@ import { createRouter } from './lib/router'
 import { stripRpcOrigin } from './lib/rpcOrigin'
 import { createSessionStash } from './lib/sessionStash'
 
-const LOCK_ALARM = 'cwallet-lock'
+const LOCK_ALARM = 'waillet-lock'
 
 export default defineBackground(() => {
   void browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })

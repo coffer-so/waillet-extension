@@ -10,7 +10,7 @@ export default defineConfig({
   imports: false,
   modules: ['@wxt-dev/module-react'],
   manifest: {
-    name: 'CWallet',
+    name: 'Waillet',
     description: 'Agent wallet for Solana and Avalanche',
     permissions: [
       'storage',
@@ -37,7 +37,7 @@ export default defineConfig({
   },
   hooks: {
     'build:manifestGenerated': (_wxt, manifest) => {
-      manifest.action = { default_title: 'CWallet' }
+      manifest.action = { default_title: 'Waillet' }
     },
   },
   vite: () => ({

@@ -24,8 +24,8 @@ describe('eip6963', () => {
     const [first, second] = announcements
     expect(first?.provider).toBe(provider)
     expect(first?.info).toMatchObject({
-      name: 'CWallet',
-      rdns: 'so.coffer.cwallet',
+      name: 'Waillet',
+      rdns: 'so.coffer.waillet',
     })
     expect(first?.info.icon).toMatch(/^data:image\/svg\+xml;base64,/)
     expect(first?.info.uuid).toMatch(/^[0-9a-f-]{36}$/)

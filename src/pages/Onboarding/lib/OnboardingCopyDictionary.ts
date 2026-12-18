@@ -1,6 +1,6 @@
 export const OnboardingCopyDictionary = {
   back: 'Back',
-  welcomeTitle: 'CWallet',
+  welcomeTitle: 'Waillet',
   welcomeSubtitle: 'An agent wallet for Solana and Avalanche.',
   createAction: 'Create a new wallet',
   importAction: 'I already have a wallet',
@@ -20,7 +20,7 @@ export const OnboardingCopyDictionary = {
   phraseLabel: 'Recovery phrase',
   phraseInvalid: 'Recovery phrase is not valid',
   passwordTitle: 'Set a password',
-  passwordSubtitle: 'The password unlocks CWallet on this device.',
+  passwordSubtitle: 'The password unlocks Waillet on this device.',
   passwordLabel: 'Password',
   confirmLabel: 'Confirm password',
   passwordTooShort: 'Use at least 8 characters',

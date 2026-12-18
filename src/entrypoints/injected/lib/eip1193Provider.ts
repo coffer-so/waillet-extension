@@ -8,7 +8,7 @@ type RequestArguments = { method: string; params?: unknown }
 type Listener = (...args: unknown[]) => void
 
 export type Eip1193Provider = {
-  isCWallet: true
+  isWaillet: true
   request: (args: RequestArguments) => Promise<unknown>
   on: (event: string, listener: Listener) => Eip1193Provider
   removeListener: (event: string, listener: Listener) => Eip1193Provider
@@ -96,7 +96,7 @@ export const createEip1193Provider = (bridge: Bridge): Eip1193Provider => {
   }
 
   const provider: Eip1193Provider = {
-    isCWallet: true,
+    isWaillet: true,
     request,
     on: (event, listener) => {
       const set = listeners.get(event) ?? new Set<Listener>()

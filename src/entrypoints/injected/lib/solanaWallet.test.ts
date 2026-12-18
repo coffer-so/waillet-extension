@@ -50,7 +50,7 @@ describe('solanaWallet', () => {
 
     expect(registered).toHaveLength(2)
     const [first] = registered
-    expect(first?.name).toBe('CWallet')
+    expect(first?.name).toBe('Waillet')
     expect(first?.chains).toEqual(['solana:mainnet'])
     expect(first?.icon).toMatch(/^data:image\/svg\+xml;base64,/)
     expect(Object.keys(first?.features ?? {}).sort()).toEqual(

@@ -45,7 +45,7 @@ describe('reviewRows', () => {
     expect(rows).toEqual([
       { label: ReviewCopyDictionary.networkFee, value: '0.000021 AVAX' },
       { label: ReviewCopyDictionary.network, value: 'Avalanche' },
-      { label: ReviewCopyDictionary.requestedBy, value: 'CWallet agent' },
+      { label: ReviewCopyDictionary.requestedBy, value: 'Waillet agent' },
       {
         label: ReviewCopyDictionary.to,
         value: pool,

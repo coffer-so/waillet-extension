@@ -46,7 +46,7 @@ describe('useTheme', () => {
     act(() => result.current.setTheme('light'))
     expect(result.current.theme).toBe('light')
     expect(document.documentElement.dataset.theme).toBe('light')
-    expect(localStorage.getItem('cwallet-theme')).toBe('light')
+    expect(localStorage.getItem('waillet-theme')).toBe('light')
     await waitFor(async () => {
       const stored = await fakeBrowser.storage.local.get(StorageKeys.theme)
       expect(stored[StorageKeys.theme]).toBe('light')

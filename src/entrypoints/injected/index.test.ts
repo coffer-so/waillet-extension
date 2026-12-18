@@ -8,7 +8,7 @@ describe('injected entrypoint', () => {
   afterEach(() => {
     delete pageWindow.solana
     delete pageWindow.ethereum
-    delete pageWindow.cwallet
+    delete pageWindow.waillet
   })
 
   it('does not overwrite an existing window.solana', () => {
@@ -20,7 +20,7 @@ describe('injected entrypoint', () => {
 
   it('defines window.solana when absent', () => {
     injected.main()
-    expect(pageWindow.solana).toMatchObject({ name: 'CWallet' })
+    expect(pageWindow.solana).toMatchObject({ name: 'Waillet' })
   })
 })
 
@@ -28,7 +28,7 @@ describe('injected EVM provider', () => {
   afterEach(() => {
     delete pageWindow.ethereum
     delete pageWindow.solana
-    delete pageWindow.cwallet
+    delete pageWindow.waillet
   })
 
   it('does not overwrite an existing window.ethereum', () => {
@@ -40,6 +40,6 @@ describe('injected EVM provider', () => {
 
   it('defines window.ethereum when absent', () => {
     injected.main()
-    expect(pageWindow.ethereum).toMatchObject({ isCWallet: true })
+    expect(pageWindow.ethereum).toMatchObject({ isWaillet: true })
   })
 })

@@ -1,6 +1,6 @@
-# CWallet extension
+# Waillet extension
 
-Chrome MV3 wallet for Solana mainnet and Avalanche C-Chain with an agent chat backed by the CWallet backend.
+Chrome MV3 wallet for Solana mainnet and Avalanche C-Chain with an agent chat backed by the Waillet backend.
 
 ## Setup
 
@@ -25,7 +25,7 @@ cp .env.example .env
 
 1. `npm run build`
 2. Open `chrome://extensions`, enable Developer mode, click **Load unpacked** and pick `.output/chrome-mv3`.
-3. Click the CWallet toolbar icon to open the side panel.
+3. Click the Waillet toolbar icon to open the side panel.
 
 ## Backend
 
@@ -33,4 +33,4 @@ The agent API base URL comes from `VITE_AGENT_API_URL` (default `http://127.0.0.
 
 ## Plan
 
-`docs/plans/2026-12-18-cwallet-extension-mvp.md`
+`docs/plans/2026-12-18-waillet-extension-mvp.md`

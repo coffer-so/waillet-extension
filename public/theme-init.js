@@ -1,7 +1,7 @@
 ;(() => {
   const readStored = () => {
     try {
-      return globalThis.localStorage.getItem('cwallet-theme')
+      return globalThis.localStorage.getItem('waillet-theme')
     } catch {
       return null
     }

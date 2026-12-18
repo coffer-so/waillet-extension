@@ -6,7 +6,7 @@ import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
 
 export type Theme = 'light' | 'dark'
 
-const LOCAL_MIRROR_KEY = 'cwallet-theme'
+const LOCAL_MIRROR_KEY = 'waillet-theme'
 
 const isTheme = (value: unknown): value is Theme =>
   value === 'light' || value === 'dark'

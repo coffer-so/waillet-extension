@@ -208,7 +208,7 @@ export const createSolanaWallet = (bridge: Bridge): Wallet => {
 
   return {
     version: '1.0.0',
-    name: 'CWallet',
+    name: 'Waillet',
     icon: BRAND_ICON,
     chains: CHAINS,
     features,

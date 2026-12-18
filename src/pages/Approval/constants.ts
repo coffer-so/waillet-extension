@@ -12,11 +12,11 @@ export const ApprovalCopyDictionary = {
   expired: 'Request expired',
   expiredText: 'This request is no longer open. You can close this window.',
   noWallet: 'No wallet yet',
-  noWalletText: 'Create or import a wallet in the CWallet side panel first.',
+  noWalletText: 'Create or import a wallet in the Waillet side panel first.',
   answered: 'Done',
   answeredText: 'You can close this window.',
   declined: 'Request declined',
-  declinedText: 'CWallet cannot accept this request from the site.',
+  declinedText: 'Waillet cannot accept this request from the site.',
   loading: 'Loading request',
 } as const satisfies Record<string, string>
 

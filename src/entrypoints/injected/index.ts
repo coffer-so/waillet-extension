@@ -23,6 +23,6 @@ export default defineUnlistedScript(() => {
   const ethereum = createEip1193Provider(bridge)
   defineIfAbsent('solana', solana)
   defineIfAbsent('ethereum', ethereum)
-  defineIfAbsent('cwallet', Object.freeze({ solana, ethereum }))
+  defineIfAbsent('waillet', Object.freeze({ solana, ethereum }))
   announceEip6963(ethereum)
 })

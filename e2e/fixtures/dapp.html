@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>CWallet test dApp</title>
+    <title>Waillet test dApp</title>
   </head>
   <body>
     <button id="sol-connect" type="button">Connect Solana</button>
@@ -31,7 +31,7 @@
         .getElementById('sol-connect')
         .addEventListener('click', async () => {
           try {
-            const wallet = wallets.find((item) => item.name === 'CWallet')
+            const wallet = wallets.find((item) => item.name === 'Waillet')
             const { accounts } =
               await wallet.features['standard:connect'].connect()
             show(
@@ -47,7 +47,7 @@
         .addEventListener('click', async () => {
           try {
             const detail = providers.find(
-              (item) => item.info.rdns === 'so.coffer.cwallet'
+              (item) => item.info.rdns === 'so.coffer.waillet'
             )
             const accounts = await detail.provider.request({
               method: 'eth_requestAccounts',

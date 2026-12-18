@@ -36,7 +36,7 @@ const SampleSheet = (props: SampleSheetProps) => {
         items={[
           { label: 'You send', value: '-20 USDC', tone: 'negative' },
           { label: 'Network', value: 'Solana' },
-          { label: 'Counterparty', value: 'CWallet agent' },
+          { label: 'Counterparty', value: 'Waillet agent' },
         ]}
       />
     </Modal>
