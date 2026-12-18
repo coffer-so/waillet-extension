@@ -1,4 +1,5 @@
 @use 'mixins' as *;
+@use 'variables' as *;
 
 .welcome {
   display: flex;
@@ -17,7 +18,7 @@
 .logo {
   width: 64px;
   height: 64px;
-  color: var(--text-color);
+  color: $logo-color;
 }
 
 .title {
