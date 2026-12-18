@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import type { ReactNode } from 'react'
 
 import { UnlockPrompt } from '@/features/ActionReview'
 import { useNetwork } from '@/providers/NetworkProvider'
@@ -13,10 +14,11 @@ import { buildProposals } from './lib/buildProposals'
 
 type Props = {
   draft?: ChatDraft | null
+  aboveComposer?: ReactNode
 }
 
 export const Chat = (props: Props) => {
-  const { draft = null } = props
+  const { draft = null, aboveComposer = null } = props
   const { activeChain, onChainChange } = useNetwork()
   const { addresses } = useSession()
   const chat = useAgentChat()
@@ -51,6 +53,7 @@ export const Chat = (props: Props) => {
       </div>
       {chat.locked && <UnlockPrompt onUnlocked={chat.onUnlocked} />}
       <div className={s.dock}>
+        {aboveComposer}
         <ChatComposer
           draft={draft}
           onSend={(message) => void handleSend(message)}
