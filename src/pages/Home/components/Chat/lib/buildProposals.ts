@@ -5,10 +5,14 @@ import type { WalletAddresses } from '@/shared/types/chain'
 import type { RequestSource, SignRequest } from '@/shared/types/review'
 
 import { ChatCopyDictionary } from '../constants'
+import type { ProposalSummary } from '../constants'
 
+import { describeIntent, describePlan } from './describeProposal'
 import { parseCommand } from './parseCommand'
 
-type Proposals = { requests: SignRequest[] } | { notice: string }
+export type Proposals =
+  | { requests: SignRequest[]; summary: ProposalSummary | null }
+  | { notice: string }
 
 const failure = (error: unknown) =>
   error instanceof Error && error.message
@@ -25,12 +29,13 @@ export const buildProposals = async (
     try {
       return {
         requests: [verifyTransferPlan(reply.plan, addresses.solana, source)],
+        summary: describePlan(reply.plan),
       }
     } catch {
       return { notice: ChatCopyDictionary.planInvalid }
     }
   }
-  if (!reply.action) return { requests: [] }
+  if (!reply.action) return { requests: [], summary: null }
   const intent = parseCommand(message, reply.action)
   if (!intent) return { notice: ChatCopyDictionary.unsupported }
   const chain = intent.family === 'coffer' ? 'solana' : 'avalanche'
@@ -39,7 +44,10 @@ export const buildProposals = async (
       intent,
       addresses[chain]
     )
-    return { requests: built.map((request) => ({ ...request, source })) }
+    return {
+      requests: built.map((request) => ({ ...request, source })),
+      summary: describeIntent(intent),
+    }
   } catch (error) {
     return { notice: failure(error) }
   }
