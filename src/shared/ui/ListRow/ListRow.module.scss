@@ -95,14 +95,14 @@
 }
 
 .primary {
-  color: var(--accent-link);
+  color: var(--text-color);
   font-size: var(--text-small);
   font-weight: 500;
   line-height: var(--text-small-lh);
 }
 
 .secondary {
-  color: var(--text-color);
+  color: var(--text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-lh);
 }
@@ -111,9 +111,14 @@
   @include header-control;
   width: 32px;
   height: 32px;
+  color: var(--text-color);
 
   > * {
     width: 16px;
     height: 16px;
+  }
+
+  &:focus-visible {
+    outline-color: var(--accent-link);
   }
 }

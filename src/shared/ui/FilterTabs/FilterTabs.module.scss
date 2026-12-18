@@ -4,6 +4,8 @@
 .tabs {
   display: flex;
   gap: var(--space-xl);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -13,7 +15,7 @@
   position: relative;
   min-height: 26px;
   color: var(--text-secondary);
-  font-size: var(--text-small);
+  font-size: 14px;
   font-weight: 500;
   line-height: 18px;
   white-space: nowrap;
@@ -29,7 +31,10 @@
     border-radius: 3px;
     background: var(--text-color);
     opacity: 0;
-    transition: opacity $transition-fast;
+    transition:
+      opacity $transition-fast,
+      width $transition-base,
+      transform $transition-base;
   }
 
   @include hover {

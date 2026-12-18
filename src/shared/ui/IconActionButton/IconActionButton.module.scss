@@ -3,10 +3,19 @@
 .button {
   @include header-control;
   width: 40px;
+  color: var(--text-color);
 
   > * {
     width: 18px;
     height: 18px;
+  }
+
+  @include hover {
+    color: var(--text-color);
+  }
+
+  &:focus-visible {
+    outline-color: var(--accent-link);
   }
 
   &:disabled {
@@ -17,6 +26,7 @@
 }
 
 .active {
-  border-color: var(--accent-border);
+  border-color: var(--border-hover);
   background: var(--control-fill-active);
+  color: var(--text-color);
 }

@@ -7,12 +7,12 @@
   padding: 0 var(--space-lg);
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  background: var(--bg-field);
+  background: var(--bg-card);
   color: var(--text-color);
   font-family: var(--font-body);
-  font-size: var(--text-small);
+  font-size: 14px;
   font-weight: 500;
-  line-height: var(--text-small-lh);
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
   outline: none;
   transition: border-color $transition-fast;
@@ -29,7 +29,8 @@
     opacity: 0.6;
   }
 
-  &[aria-invalid='true'] {
+  &[aria-invalid='true'],
+  &[aria-invalid='true']:focus {
     border-color: var(--error-color);
   }
 }

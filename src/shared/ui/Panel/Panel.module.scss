@@ -1,8 +1,10 @@
 @use 'mixins' as *;
 
 .panel {
-  @include surface-card;
   overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-card);
 }
 
 .heading {
@@ -15,17 +17,18 @@
 
 .title {
   margin: 0;
-  font-size: var(--text-body);
+  font-size: 16px;
   font-weight: 500;
-  line-height: var(--text-body-lh);
-  letter-spacing: var(--text-body-ls);
+  line-height: 20px;
+  letter-spacing: 0.02em;
 }
 
 .action {
   flex: 0 0 auto;
-  font-size: var(--text-small);
+  font-size: 14px;
   font-weight: 500;
-  line-height: var(--text-small-lh);
+  line-height: 18px;
+  letter-spacing: 0.02em;
 }
 
 .body {
