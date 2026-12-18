@@ -3,16 +3,6 @@
   gap: var(--space-xs);
 }
 
-.title {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-caption);
-  font-weight: 500;
-  line-height: var(--text-caption-lh);
-  letter-spacing: var(--text-caption-ls);
-  text-transform: uppercase;
-}
-
 .list {
   display: grid;
   margin: 0;

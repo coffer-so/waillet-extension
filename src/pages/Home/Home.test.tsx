@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import type { ReactNode } from 'react'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -39,10 +40,13 @@ vi.mock('@/shared/chains/solana/transfer', async (importOriginal) => ({
 }))
 
 vi.mock('@/pages/Home/components/Chat', () => ({
-  Chat: (props: { draft?: { text: string } | null }) => {
-    const { draft } = props
+  Chat: (props: { aboveComposer?: ReactNode }) => {
+    const { aboveComposer } = props
     return (
-      <input aria-label="Ask the agent" readOnly value={draft?.text ?? ''} />
+      <section aria-label="Agent chat">
+        {aboveComposer}
+        <input aria-label="Ask the agent" />
+      </section>
     )
   },
 }))
@@ -150,32 +154,35 @@ describe('Home', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('sums every priced token of both chains into the total with the 24h change', async () => {
+  it('makes the chat the page with the balance bar above its composer', async () => {
     renderHome()
-    const total = await screen.findByRole('region', { name: 'Total balance' })
+    const chat = await screen.findByRole('region', { name: 'Agent chat' })
+    expect(within(chat).getByLabelText('Ask the agent')).toBeInTheDocument()
+    const total = await within(chat).findByRole('region', {
+      name: 'Total balance',
+    })
     expect(within(total).getByText('$274.00')).toBeInTheDocument()
-    expect(within(total).getByText('+$30.00')).toBeInTheDocument()
-    expect(within(total).getByText('+12.30%')).toBeInTheDocument()
-    expect(getBalances).toHaveBeenCalledWith('solana')
-    expect(getBalances).toHaveBeenCalledWith('avalanche')
-    expect(await screen.findByText('$150.00')).toBeInTheDocument()
-    expect(screen.getByText('1.5')).toBeInTheDocument()
-  })
-
-  it('keeps amounts and shows a dash when prices fail', async () => {
-    fetchMock.mockImplementation(async () => jsonResponse({}, 500))
-    renderHome()
-    const total = await screen.findByRole('region', { name: 'Total balance' })
-    expect(within(total).getByText('—')).toBeInTheDocument()
-    expect(screen.getByText('1.5')).toBeInTheDocument()
-    expect(screen.queryByText('$150.00')).not.toBeInTheDocument()
+    expect(
+      within(chat)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label'))
+    ).toEqual(['Tokens', 'Send tokens', 'Receive'])
+    expect(
+      screen.queryByRole('button', { name: 'Open agent' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Ask agent' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('SOL')).not.toBeInTheDocument()
   })
 
   it('switches the account to Avalanche from the capsule dropdown', async () => {
     const user = userEvent.setup()
     const listener = vi.fn()
     const { client } = renderHome(listener)
-    expect(await screen.findByText('SOL')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('region', { name: 'Total balance' })
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Account 1/ }))
     const menu = screen.getByRole('menu')
@@ -189,62 +196,29 @@ describe('Home', () => {
       await screen.findByTitle(TEST_ADDRESSES.avalanche)
     ).toBeInTheDocument()
     expect(screen.queryByTitle(TEST_ADDRESSES.solana)).not.toBeInTheDocument()
-    expect(await screen.findByText('AVAX')).toBeInTheDocument()
     expect(listener).toHaveBeenCalledOnce()
     expect(listener).toHaveBeenCalledWith('avalanche')
     expect(
       client.getQueryData(['balances', 'avalanche', TEST_ADDRESSES.avalanche])
     ).toBeDefined()
-  })
 
-  it('opens the agent sheet from Ask agent and closes it with the button or the backdrop', async () => {
-    const user = userEvent.setup()
-    renderHome()
+    await user.click(screen.getByRole('button', { name: 'Tokens' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Tokens' })
     expect(
-      screen.queryByRole('dialog', { name: 'Agent' })
-    ).not.toBeInTheDocument()
-
-    await user.click(await screen.findByRole('button', { name: 'Ask agent' }))
-    const sheet = screen.getByRole('dialog', { name: 'Agent' })
-    expect(within(sheet).getByLabelText('Ask the agent')).toHaveValue('')
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Close agent' }))
-    expect(
-      screen.queryByRole('dialog', { name: 'Agent' })
-    ).not.toBeInTheDocument()
-    expect(screen.getByRole('banner')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Open agent' }))
-    expect(screen.getByRole('dialog', { name: 'Agent' })).toBeInTheDocument()
-    await user.click(screen.getByTestId('agent-sheet-backdrop'))
-    expect(
-      screen.queryByRole('dialog', { name: 'Agent' })
-    ).not.toBeInTheDocument()
-  })
-
-  it('keeps only the Send and Receive tiles', async () => {
-    renderHome()
-    const actions = await screen.findByRole('navigation', {
-      name: 'Wallet actions',
-    })
-    expect(
-      within(actions)
-        .getAllByRole('button')
-        .map((button) => button.textContent?.trim())
-    ).toEqual(['Send', 'Receive'])
-    expect(
-      screen.queryByRole('button', { name: 'Swap' })
-    ).not.toBeInTheDocument()
+      within(dialog).getByRole('tab', { name: 'Avalanche' })
+    ).toHaveAttribute('aria-selected', 'true')
+    expect(await within(dialog).findByText('AVAX')).toBeInTheDocument()
   })
 
   it('sends a token: validates the form and opens the review sheet', async () => {
     const user = userEvent.setup()
     vi.mocked(buildSolanaTransfer).mockResolvedValue(fakeSolanaRequest)
     renderHome()
-    expect(await screen.findByText('SOL')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('region', { name: 'Total balance' })
+    ).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('button', { name: 'Send tokens' }))
     const dialog = await screen.findByRole('dialog', { name: 'Send' })
     const tokens = await within(dialog).findByRole('group', {
       name: 'Token to send',
