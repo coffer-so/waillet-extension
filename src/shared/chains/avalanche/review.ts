@@ -2,7 +2,7 @@ import { hexToBigInt, isAddress, isAddressEqual, isHex } from 'viem'
 import type { Hex } from 'viem'
 
 import { AvalancheAddresses } from '@/shared/constants/tokens'
-import type { EvmAddress } from '@/shared/types/chain'
+import type { EvmAddress, TokenRef } from '@/shared/types/chain'
 import type {
   Effect,
   EvmTransactionRequest,
@@ -15,15 +15,15 @@ import { assertAvalancheMainnet, getAvalancheClient } from './client'
 import type { AvalancheClient } from './client'
 import {
   AVAX_TOKEN,
-  ERC20_TOKENS,
   KNOWN_CONTRACTS,
   UNLIMITED_APPROVAL_FLOOR,
 } from './constants'
 import { decodeCall } from './decode'
 import { reviewStamps } from './stamps'
+import { findPinnedToken, resolveToken } from './tokenMetadata'
 import { parseEvmTypedData } from './typedData'
 import type { EvmTypedData } from './typedData'
-import type { DecodedCall } from './types'
+import type { DecodedCall, PoolCall, TokenCall } from './types'
 
 type Assessment = {
   effects: Effect[]
@@ -31,11 +31,6 @@ type Assessment = {
   counterparty: string | null
   undeterminedReason: string | null
 }
-
-const findToken = (address: string) =>
-  isAddress(address)
-    ? (ERC20_TOKENS.find(({ id }) => isAddressEqual(id, address)) ?? null)
-    : null
 
 const approvalAmount = (amount: bigint) =>
   amount >= UNLIMITED_APPROVAL_FLOOR ? 'unlimited' : amount
@@ -68,26 +63,71 @@ const estimateReviewGas = async (
     .catch(() => null)
 }
 
-const assessDecoded = (call: DecodedCall, owner: EvmAddress): Assessment => {
+const ownDelta = (
+  call: Extract<TokenCall, { kind: 'erc20.transferFrom' }>,
+  owner: EvmAddress
+) =>
+  (isAddressEqual(call.to, owner) ? call.amount : 0n) -
+  (isAddressEqual(call.from, owner) ? call.amount : 0n)
+
+const tokenCallOutcome = (
+  call: TokenCall,
+  token: TokenRef,
+  owner: EvmAddress
+): Pick<Assessment, 'effects' | 'warnings' | 'counterparty'> => {
   if (call.kind === 'erc20.approve') {
     const amount = approvalAmount(call.amount)
     return {
-      effects: [
-        { type: 'approval', token: call.token, spender: call.spender, amount },
-      ],
+      effects: [{ type: 'approval', token, spender: call.spender, amount }],
       warnings: amount === 'unlimited' ? ['unlimitedApproval'] : [],
       counterparty: call.spender,
-      undeterminedReason: null,
     }
   }
-  if (call.kind === 'erc20.transfer')
+  if (call.kind === 'nft.setApprovalForAll')
     return {
-      effects: [{ type: 'balance', token: call.token, delta: -call.amount }],
-      warnings: [],
-      counterparty: call.to,
-      undeterminedReason: null,
+      effects: call.approved
+        ? [
+            {
+              type: 'approval',
+              token,
+              spender: call.operator,
+              amount: 'unlimited',
+            },
+          ]
+        : [],
+      warnings: call.approved ? ['unlimitedApproval'] : [],
+      counterparty: call.operator,
     }
-  const token = findToken(call.asset)
+  const delta =
+    call.kind === 'erc20.transfer' ? -call.amount : ownDelta(call, owner)
+  return {
+    effects: delta === 0n ? [] : [{ type: 'balance', token, delta }],
+    warnings: [],
+    counterparty: call.to,
+  }
+}
+
+const assessTokenCall = async (
+  call: TokenCall,
+  owner: EvmAddress
+): Promise<Assessment> => {
+  const pinned = findPinnedToken(call.contract) !== null
+  const outcome = tokenCallOutcome(
+    call,
+    await resolveToken(call.contract),
+    owner
+  )
+  return {
+    ...outcome,
+    warnings: pinned
+      ? outcome.warnings
+      : [...outcome.warnings, 'unknownContract'],
+    undeterminedReason: null,
+  }
+}
+
+const assessPoolCall = (call: PoolCall, owner: EvmAddress): Assessment => {
+  const token = findPinnedToken(call.asset)
   const counterparty = AvalancheAddresses.aavePool
   if (!token)
     return {
@@ -117,6 +157,11 @@ const assessDecoded = (call: DecodedCall, owner: EvmAddress): Assessment => {
   }
 }
 
+const assessDecoded = (call: DecodedCall, owner: EvmAddress) =>
+  'contract' in call
+    ? assessTokenCall(call, owner)
+    : Promise.resolve(assessPoolCall(call, owner))
+
 const assessTransaction = async (
   transaction: EvmTransactionRequest,
   value: bigint,
@@ -135,7 +180,7 @@ const assessTransaction = async (
         counterparty: to,
         undeterminedReason: known ? 'unknownFunction' : 'unknownContract',
       }
-    const assessment = assessDecoded(decoded, owner)
+    const assessment = await assessDecoded(decoded, owner)
     return { ...assessment, effects: [...native, ...assessment.effects] }
   }
   const code = known
@@ -230,7 +275,7 @@ const assessTypedData = (typedData: EvmTypedData): Assessment => {
   }
   if (!primaryType.startsWith('Permit')) return none
   const token = domain.verifyingContract
-    ? findToken(domain.verifyingContract)
+    ? findPinnedToken(domain.verifyingContract)
     : null
   const { spender, value } = message
   const amount = parseQuantity(value)

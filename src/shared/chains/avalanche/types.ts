@@ -2,19 +2,34 @@ import type { EvmAddress, TokenRef } from '@/shared/types/chain'
 
 export type Erc20Token = TokenRef & { id: EvmAddress }
 
-export type DecodedCall =
+export type TokenCall =
   | {
       kind: 'erc20.approve'
-      token: Erc20Token
+      contract: EvmAddress
       spender: EvmAddress
       amount: bigint
     }
   | {
       kind: 'erc20.transfer'
-      token: Erc20Token
+      contract: EvmAddress
       to: EvmAddress
       amount: bigint
     }
+  | {
+      kind: 'erc20.transferFrom'
+      contract: EvmAddress
+      from: EvmAddress
+      to: EvmAddress
+      amount: bigint
+    }
+  | {
+      kind: 'nft.setApprovalForAll'
+      contract: EvmAddress
+      operator: EvmAddress
+      approved: boolean
+    }
+
+export type PoolCall =
   | {
       kind: 'aave.supply'
       asset: EvmAddress
@@ -23,6 +38,8 @@ export type DecodedCall =
       referralCode: number
     }
   | { kind: 'aave.withdraw'; asset: EvmAddress; amount: bigint; to: EvmAddress }
+
+export type DecodedCall = TokenCall | PoolCall
 
 export type TransactionStamp = {
   kind: 'transaction'
