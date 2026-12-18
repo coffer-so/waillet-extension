@@ -1,0 +1,86 @@
+import { fakeBrowser } from 'wxt/testing/fake-browser'
+
+import { mockAgentAdapter } from '../../instances/mockAgentAdapter'
+import { ApiRoutes } from '../../routes'
+
+import { buildLoginMessage, getDeviceId, login } from './index'
+
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+describe('buildLoginMessage', () => {
+  it('builds the exact login text', () => {
+    expect(
+      buildLoginMessage({
+        address: 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk',
+        device: '3f2c1a7e-9b4d-4c8a-a1e2-0f6d5b7c8e9a',
+        nonce: '0123456789abcdef0123456789abcdef',
+      })
+    ).toBe(
+      'CWallet login v1\n' +
+        'Network: solana:mainnet\n' +
+        'Audience: cwallet-agent\n' +
+        'Address: HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk\n' +
+        'Device: 3f2c1a7e-9b4d-4c8a-a1e2-0f6d5b7c8e9a\n' +
+        'Nonce: 0123456789abcdef0123456789abcdef'
+    )
+  })
+})
+
+describe('login', () => {
+  let restore = () => {}
+
+  afterEach(() => restore())
+
+  it('posts the challenge, signs the message and posts the login', async () => {
+    const mock = mockAgentAdapter((call) =>
+      call.url === ApiRoutes.challenge
+        ? { status: 200, data: { nonce: 'ab'.repeat(16) } }
+        : {
+            status: 200,
+            data: { token: 'jwt', session: 'session-1', history: [] },
+          }
+    )
+    restore = mock.restore
+    const sign = vi.fn(async (_bytes: Uint8Array) => new Uint8Array(64).fill(7))
+
+    const reply = await login({ address: 'addr', device: 'dev', sign })
+
+    expect(reply).toEqual({ token: 'jwt', session: 'session-1', history: [] })
+    expect(mock.calls.map((call) => [call.method, call.url])).toEqual([
+      ['post', ApiRoutes.challenge],
+      ['post', ApiRoutes.login],
+    ])
+    expect(mock.calls[0]?.body).toEqual({ address: 'addr', device: 'dev' })
+    const signed = new TextDecoder().decode(sign.mock.calls[0]?.[0])
+    expect(signed).toBe(
+      buildLoginMessage({
+        address: 'addr',
+        device: 'dev',
+        nonce: 'ab'.repeat(16),
+      })
+    )
+    const body = mock.calls[1]?.body as Record<string, string>
+    expect(body).toMatchObject({
+      address: 'addr',
+      device: 'dev',
+      nonce: 'ab'.repeat(16),
+    })
+    expect(body.signature).toHaveLength(88)
+    expect(body.signature).toBe(btoa(String.fromCharCode(...Array(64).fill(7))))
+    expect(mock.calls[1]?.headers.Authorization).toBeUndefined()
+  })
+})
+
+describe('getDeviceId', () => {
+  it('stores one lowercase UUIDv4 and returns it again', async () => {
+    const first = await getDeviceId()
+    const second = await getDeviceId()
+
+    expect(first).toMatch(UUID_V4)
+    expect(second).toBe(first)
+    expect(await fakeBrowser.storage.local.get('deviceId')).toEqual({
+      deviceId: first,
+    })
+  })
+})

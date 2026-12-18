@@ -1,9 +1,9 @@
-export type AgentContextValue = {
-  ensureLogin(): Promise<string>
-  session: string | null
-  history: [string, string][]
-}
+import { use } from 'react'
 
-export const useAgent = (): AgentContextValue => {
-  throw new Error('not implemented')
+import { AgentContext } from './AgentContext'
+
+export const useAgent = () => {
+  const value = use(AgentContext)
+  if (!value) throw new Error('useAgent must be used inside AgentProvider')
+  return value
 }

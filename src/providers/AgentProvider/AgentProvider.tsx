@@ -1,8 +1,148 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+
+import { ed25519 } from '@noble/curves/ed25519.js'
+import { browser } from 'wxt/browser'
+
+import { setAgentToken, setReloginHandler } from '@/shared/api/instances/agent'
+import {
+  AuthRequiredError,
+  getDeviceId,
+  login,
+} from '@/shared/api/queries/auth'
+import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
+import { withKeys } from '@/shared/lib/session/withKeys'
+import type { WalletAddresses } from '@/shared/types/chain'
+
+import { AgentContext } from './AgentContext'
+import type { AgentContextValue } from './AgentContext'
 
 type Props = { children: ReactNode }
 
+type AgentState = {
+  token: string | null
+  session: string | null
+  history: [string, string][]
+  issuedAt: number
+}
+
+const TOKEN_MAX_AGE_MS = 14 * 60_000
+
+const emptyState: AgentState = {
+  token: null,
+  session: null,
+  history: [],
+  issuedAt: 0,
+}
+
+const readSolanaAddress = async () => {
+  const stored = await browser.storage.local.get(StorageKeys.addresses)
+  const addresses = stored[StorageKeys.addresses] as
+    Partial<WalletAddresses> | undefined
+  if (!addresses?.solana) throw new AuthRequiredError('No wallet address')
+  return addresses.solana
+}
+
+const signWithWallet = (bytes: Uint8Array) =>
+  withKeys(async (keys) => {
+    const seed = keys.solana.secretKey.slice(0, 32)
+    try {
+      return ed25519.sign(bytes, seed)
+    } finally {
+      seed.fill(0)
+    }
+  })
+
 export const AgentProvider = (props: Props) => {
   const { children } = props
-  return children
+  const [state, setState] = useState<AgentState>(emptyState)
+  const stateRef = useRef<AgentState>(emptyState)
+  const pendingRef = useRef<Promise<string> | null>(null)
+  const generationRef = useRef(0)
+
+  const commit = useCallback((next: AgentState) => {
+    stateRef.current = next
+    setAgentToken(next.token)
+    setState(next)
+  }, [])
+
+  const runLogin = useCallback(() => {
+    if (pendingRef.current) return pendingRef.current
+    const generation = generationRef.current
+    const pending = (async () => {
+      const address = await readSolanaAddress()
+      const device = await getDeviceId()
+      const reply = await login({ address, device, sign: signWithWallet })
+      if (generation !== generationRef.current) throw new AuthRequiredError()
+      commit({
+        token: reply.token,
+        session: reply.session,
+        history: reply.history,
+        issuedAt: Date.now(),
+      })
+      return reply.token
+    })().finally(() => {
+      if (pendingRef.current === pending) pendingRef.current = null
+    })
+    pendingRef.current = pending
+    return pending
+  }, [commit])
+
+  const ensureLogin = useCallback(async () => {
+    const { token, issuedAt } = stateRef.current
+    if (token && Date.now() - issuedAt < TOKEN_MAX_AGE_MS) return token
+    return runLogin()
+  }, [runLogin])
+
+  const ensureSession = useCallback(async () => {
+    await ensureLogin()
+    const { session } = stateRef.current
+    if (!session) throw new AuthRequiredError()
+    return session
+  }, [ensureLogin])
+
+  const setSession = useCallback(
+    (session: string) => commit({ ...stateRef.current, session }),
+    [commit]
+  )
+
+  const logout = useCallback(() => {
+    generationRef.current += 1
+    pendingRef.current = null
+    commit(emptyState)
+  }, [commit])
+
+  useEffect(() => {
+    setReloginHandler(runLogin)
+    return () => setReloginHandler(null)
+  }, [runLogin])
+
+  useEffect(() => {
+    const onChanged = (changes: Record<string, unknown>) => {
+      if (StorageKeys.addresses in changes) logout()
+    }
+    browser.storage.local.onChanged.addListener(onChanged)
+    return () => browser.storage.local.onChanged.removeListener(onChanged)
+  }, [logout])
+
+  const value = useMemo<AgentContextValue>(
+    () => ({
+      ensureLogin,
+      ensureSession,
+      session: state.session,
+      history: state.history,
+      setSession,
+      logout,
+    }),
+    [
+      ensureLogin,
+      ensureSession,
+      state.session,
+      state.history,
+      setSession,
+      logout,
+    ]
+  )
+
+  return <AgentContext value={value}>{children}</AgentContext>
 }
