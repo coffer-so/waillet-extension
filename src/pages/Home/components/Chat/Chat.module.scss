@@ -1,0 +1,33 @@
+@use 'mixins' as *;
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+}
+
+.title {
+  @include type(text-subhead);
+  margin: 0;
+}
+
+.messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.dock {
+  position: sticky;
+  bottom: 0;
+  padding: var(--space-sm) 0;
+  background: var(--bg-color);
+}

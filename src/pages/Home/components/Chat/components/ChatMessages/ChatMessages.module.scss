@@ -1,0 +1,72 @@
+@use 'mixins' as *;
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  max-width: 85%;
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+}
+
+.user {
+  align-self: flex-end;
+  color: var(--text-on-accent);
+  background: var(--accent-primary);
+}
+
+.agent {
+  align-self: flex-start;
+  color: var(--text-color);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.notice {
+  align-self: center;
+  max-width: 100%;
+  padding: var(--space-2xs) var(--space-sm);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--space-2xs);
+  color: var(--accent-link);
+  text-decoration: none;
+
+  @include hover {
+    text-decoration: underline;
+  }
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-2xl) 0;
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+  color: var(--text-muted);
+  text-align: center;
+}
