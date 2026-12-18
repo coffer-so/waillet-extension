@@ -1,10 +1,60 @@
+@use 'mixins' as *;
+@use 'variables' as *;
+
 .composer {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
 }
 
-.input {
+.composer .input {
   flex: 1 1 auto;
-  min-width: 0;
+  height: 44px;
+  padding-right: 48px;
+  border-color: var(--border-color);
+  border-radius: var(--radius-pill);
+  background: var(--bg-field);
+
+  &:focus {
+    border-color: var(--border-strong);
+  }
+}
+
+.send {
+  @include button-reset;
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  transform: translateY(-50%);
+  transition:
+    background $transition-fast,
+    color $transition-fast;
+
+  @include hover(':not(:disabled)') {
+    background: var(--accent-hover);
+  }
+
+  &:disabled {
+    background: var(--control-fill);
+    color: var(--text-muted);
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-link);
+    outline-offset: 2px;
+  }
+}
+
+.send-icon {
+  width: 16px;
+  height: 16px;
 }

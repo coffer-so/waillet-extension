@@ -1,7 +1,10 @@
+import { useState } from 'react'
+
 import type { ChainId, WalletAddresses } from '@/shared/types/chain'
 import { Modal } from '@/shared/ui/Modal'
 
-import { ReceiveAddress } from './components/ReceiveAddress'
+import { ChainChoice } from './components/ChainChoice'
+import { ReceiveChain } from './components/ReceiveChain'
 import s from './ReceiveModal.module.scss'
 
 type Props = {
@@ -11,26 +14,27 @@ type Props = {
 
 const ReceiveModalCopyDictionary = {
   title: 'Receive',
-  hint: 'Send only assets of the matching network to each address.',
+  hint: 'Choose the network to receive on.',
 } as const satisfies Record<string, string>
-
-const CHAIN_ORDER = ['solana', 'avalanche'] as const satisfies ChainId[]
 
 export const ReceiveModal = (props: Props) => {
   const { addresses, onClose } = props
+  const [chain, setChain] = useState<ChainId | null>(null)
 
   return (
     <Modal onClose={onClose} title={ReceiveModalCopyDictionary.title}>
-      <div className={s.content}>
-        <p className={s.hint}>{ReceiveModalCopyDictionary.hint}</p>
-        <ul className={s.list}>
-          {CHAIN_ORDER.map((chain) => (
-            <li key={chain}>
-              <ReceiveAddress address={addresses[chain]} chain={chain} />
-            </li>
-          ))}
-        </ul>
-      </div>
+      {chain ? (
+        <ReceiveChain
+          address={addresses[chain]}
+          chain={chain}
+          onBack={() => setChain(null)}
+        />
+      ) : (
+        <div className={s.content}>
+          <p className={s.hint}>{ReceiveModalCopyDictionary.hint}</p>
+          <ChainChoice addresses={addresses} onSelect={setChain} />
+        </div>
+      )}
     </Modal>
   )
 }

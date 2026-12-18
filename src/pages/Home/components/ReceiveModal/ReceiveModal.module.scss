@@ -1,6 +1,6 @@
 .content {
   display: grid;
-  gap: var(--space-lg);
+  gap: var(--space-md);
 }
 
 .hint {
@@ -8,12 +8,4 @@
   color: var(--text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-lh);
-}
-
-.list {
-  display: grid;
-  gap: var(--space-sm);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }

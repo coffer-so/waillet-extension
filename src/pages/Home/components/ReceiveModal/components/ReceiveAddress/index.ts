@@ -1,1 +1,0 @@
-export { ReceiveAddress } from './ReceiveAddress'

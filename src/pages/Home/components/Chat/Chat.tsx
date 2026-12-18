@@ -3,11 +3,9 @@ import { useEffect } from 'react'
 import { UnlockPrompt } from '@/features/ActionReview'
 import { useNetwork } from '@/providers/NetworkProvider'
 import { useSession } from '@/providers/SessionProvider'
-import { Button } from '@/shared/ui/Button'
 
 import s from './Chat.module.scss'
 import { ChatComposer, ChatMessages } from './components'
-import { ChatCopyDictionary } from './constants'
 import type { ChatDraft } from './constants'
 import { useAgentChat } from './hooks/useAgentChat'
 import { useProposals } from './hooks/useProposals'
@@ -46,24 +44,8 @@ export const Chat = (props: Props) => {
     proposals.enqueue(built.requests, startedAt)
   }
 
-  const handleNewChat = async () => {
-    discard()
-    await chat.newChat()
-  }
-
   return (
     <section className={s.chat}>
-      <header className={s.header}>
-        <h2 className={s.title}>{ChatCopyDictionary.title}</h2>
-        <Button
-          disabled={chat.loading}
-          onClick={() => void handleNewChat()}
-          size="sm"
-          variant="secondary"
-        >
-          {ChatCopyDictionary.newChat}
-        </Button>
-      </header>
       <div className={s.messages}>
         <ChatMessages entries={chat.data} />
       </div>

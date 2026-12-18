@@ -205,7 +205,7 @@ afterEach(() => {
 })
 
 describe('Chat', () => {
-  it('shows only the newest 3 messages with a persistent composer and New chat', async () => {
+  it('shows only the newest 3 messages with a persistent composer', async () => {
     const { send } = setup({
       agent: {
         history: [
@@ -230,8 +230,8 @@ describe('Chat', () => {
       screen.getByPlaceholderText(ChatCopyDictionary.placeholder)
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: ChatCopyDictionary.newChat })
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: 'New chat' })
+    ).not.toBeInTheDocument()
   })
 
   it('opens the review sheet with the verified plan request', async () => {
@@ -323,27 +323,6 @@ describe('Chat', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     }
   )
-
-  it('starts a new chat: resets the session and drops proposals', async () => {
-    const { send, reset, review } = setup({ chain: 'avalanche' })
-    send.mockResolvedValue(reply({ action: 'avalanche' }))
-
-    await ask('aave supply 20 USDC')
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
-
-    await userEvent.click(
-      screen.getByRole('button', { name: ChatCopyDictionary.newChat })
-    )
-
-    expect(reset).toHaveBeenCalledTimes(1)
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    )
-    expect(screen.queryByText('aave supply 20 USDC')).not.toBeInTheDocument()
-    await new Promise((done) => setTimeout(done, 300))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(review.avalanche).toHaveBeenCalledTimes(1)
-  })
 
   it('discards pending proposals and closes the review on a chain change', async () => {
     const { send, review, switchChain } = setup({ chain: 'avalanche' })

@@ -1,0 +1,63 @@
+@use 'mixins' as *;
+@use 'variables' as *;
+
+.content {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.back {
+  @include button-reset;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+  margin-left: calc(var(--space-xs) * -1);
+  border-radius: var(--radius-md);
+  color: var(--text-color);
+  transition: background $transition-fast;
+
+  @include hover {
+    background: var(--surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-link);
+    outline-offset: 2px;
+  }
+}
+
+.back-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+.chain {
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: var(--text-small-lh);
+}
+
+.qr {
+  justify-self: center;
+  width: min(220px, 70%);
+}
+
+.address {
+  margin: 0;
+  color: var(--text-color);
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  text-align: center;
+}
