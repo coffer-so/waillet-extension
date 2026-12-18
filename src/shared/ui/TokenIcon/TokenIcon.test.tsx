@@ -1,4 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+
+import { SolanaMints } from '@/shared/constants/tokens'
 
 import { TokenIcon } from './TokenIcon'
 
@@ -25,5 +28,54 @@ describe('TokenIcon', () => {
   it('shows the first letter without an image', () => {
     render(<TokenIcon symbol="AVAX" />)
     expect(screen.getByText('A')).toBeInTheDocument()
+  })
+
+  it('loads the logo for a known token and keeps the letter until it arrives', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json([
+        { id: SolanaMints.wSOL, icon: 'https://icons.test/sol.webp' },
+      ])
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+
+    render(
+      <QueryClientProvider client={client}>
+        <TokenIcon symbol="SOL" token={{ chain: 'solana', id: 'native' }} />
+      </QueryClientProvider>
+    )
+
+    expect(screen.getByText('S')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'SOL' })).toHaveAttribute(
+        'src',
+        'https://icons.test/sol.webp'
+      )
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the letter for tokens without a mapped logo', () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetchMock)
+    const client = new QueryClient()
+
+    render(
+      <QueryClientProvider client={client}>
+        <TokenIcon
+          symbol="JOE"
+          token={{
+            chain: 'avalanche',
+            id: '0x0000000000000000000000000000000000000001',
+          }}
+        />
+      </QueryClientProvider>
+    )
+
+    expect(screen.getByText('J')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 })
