@@ -1,0 +1,55 @@
+@use 'mixins' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: var(--space-xl);
+  background: var(--bg-color);
+}
+
+.form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2xl);
+}
+
+.hero {
+  @include center-content;
+  flex: 1;
+  gap: var(--space-lg);
+  text-align: center;
+}
+
+.logo {
+  width: 64px;
+  height: 64px;
+  color: var(--accent-link);
+}
+
+.title {
+  @include type(text-title, display);
+  margin: 0;
+  color: var(--text-color);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+}
+
+.fields {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.error {
+  margin: 0;
+  color: var(--error-color);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  text-align: center;
+}
