@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { ChatCopyDictionary } from '../../constants'
 import { MessagePart } from '../MessagePart'
 import type { AgentMessage } from '../MessagePart'
@@ -9,14 +11,29 @@ type Props = {
   messages: AgentMessage[]
   typing: boolean
   streaming: boolean
+  welcome?: ReactNode
+  welcomeAt?: number | null
 }
 
 export const ChatMessages = (props: Props) => {
-  const { messages, typing, streaming } = props
+  const {
+    messages,
+    typing,
+    streaming,
+    welcome = null,
+    welcomeAt = null,
+  } = props
+  const showWelcome = welcome !== null && welcomeAt !== null
 
-  if (messages.length === 0 && !typing) {
+  if (messages.length === 0 && !typing && !showWelcome) {
     return <p className={s.empty}>{ChatCopyDictionary.empty}</p>
   }
+
+  const welcomeItem = showWelcome ? (
+    <li key="welcome" className={s.message}>
+      {welcome}
+    </li>
+  ) : null
 
   return (
     <ol
@@ -24,17 +41,21 @@ export const ChatMessages = (props: Props) => {
       aria-live="polite"
       className={s.list}
     >
-      {messages.map((message) => (
+      {messages.map((message, index) => [
+        index === welcomeAt ? welcomeItem : null,
         <li key={message.id} className={s.message}>
-          {message.parts.map((part, index) => (
+          {message.parts.map((part, partIndex) => (
             <MessagePart
-              key={'id' in part && part.id ? part.id : `${message.id}-${index}`}
+              key={
+                'id' in part && part.id ? part.id : `${message.id}-${partIndex}`
+              }
               part={part}
               role={message.role}
             />
           ))}
-        </li>
-      ))}
+        </li>,
+      ])}
+      {welcomeAt !== null && welcomeAt >= messages.length && welcomeItem}
       {typing && (
         <li className={s.message}>
           <TypingIndicator />

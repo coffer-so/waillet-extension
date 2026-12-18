@@ -1,0 +1,1 @@
+export { OpportunitiesBlock } from './OpportunitiesBlock'

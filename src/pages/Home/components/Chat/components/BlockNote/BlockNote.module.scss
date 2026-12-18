@@ -1,0 +1,14 @@
+.note {
+  margin: 0;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.warning {
+  color: var(--warning-color);
+}

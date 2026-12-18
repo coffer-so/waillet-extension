@@ -14,6 +14,7 @@ import {
 } from '@/shared/api/queries/chat'
 import type { SendChatParams } from '@/shared/api/queries/chat'
 import { LockedError } from '@/shared/lib/errors'
+import { WalletUiMismatchError } from '@/shared/lib/walletUi'
 import type { ChatReply } from '@/shared/types/agent'
 import type { ChainId, EvmAddress } from '@/shared/types/chain'
 
@@ -24,8 +25,10 @@ export type AgentDataPart = DataUIPart<AgentDataTypes>
 
 export type AgentTurn = {
   chain: ChainId
+  account: string
   evmAddress?: EvmAddress
-  extras: (reply: ChatReply) => Promise<AgentDataPart[]>
+  isCurrent: (reply: ChatReply) => boolean
+  extras: (reply: ChatReply) => AgentDataPart[]
 }
 
 export type AgentTransportDeps = {
@@ -45,10 +48,14 @@ const shownErrors = [
   EmptyMessageError,
 ]
 
-export const chatErrorCopy = (error: unknown) =>
-  shownErrors.some((type) => error instanceof type) && error instanceof Error
+export const chatErrorCopy = (error: unknown) => {
+  if (error instanceof WalletUiMismatchError)
+    return ChatCopyDictionary.unverifiedReply
+  return shownErrors.some((type) => error instanceof type) &&
+    error instanceof Error
     ? error.message
     : ChatCopyDictionary.unavailable
+}
 
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
@@ -93,6 +100,8 @@ export const toTurn = (metadata: unknown): AgentTurn => {
     typeof metadata === 'object' &&
     metadata !== null &&
     'chain' in metadata &&
+    'account' in metadata &&
+    'isCurrent' in metadata &&
     'extras' in metadata
   ) {
     return metadata as AgentTurn
@@ -104,6 +113,14 @@ export const noticePart = (text: string): AgentDataPart => ({
   type: 'data-notice',
   data: { text, href: null },
 })
+
+const replyExtras = (turn: AgentTurn, reply: ChatReply) => {
+  try {
+    return turn.extras(reply)
+  } catch {
+    return [noticePart(ChatCopyDictionary.buildFailed)]
+  }
+}
 
 type Writer = UIMessageStreamWriter<AgentMessage>
 
@@ -160,6 +177,7 @@ export const createAgentTransport = (
       reply = await send({
         message,
         chain: turn.chain,
+        account: turn.account,
         evmAddress: turn.evmAddress,
       })
     } catch (error) {
@@ -168,15 +186,15 @@ export const createAgentTransport = (
         writer.write(noticePart(chatErrorCopy(error)))
       )
     }
-    const extras = turn
-      .extras(reply)
-      .catch((): AgentDataPart[] => [
-        noticePart(ChatCopyDictionary.buildFailed),
-      ])
+    if (!turn.isCurrent(reply))
+      return streamOf((writer) =>
+        writer.write(noticePart(ChatCopyDictionary.staleReply))
+      )
+    const extras = replyExtras(turn, reply)
     return streamOf(async (writer) => {
       await writeText(writer, reply.answer, abortSignal)
       if (abortSignal?.aborted) return
-      for (const part of await extras) writer.write(part)
+      for (const part of extras) writer.write(part)
     })
   }
 

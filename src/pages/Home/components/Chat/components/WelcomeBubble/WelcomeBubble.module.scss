@@ -1,0 +1,9 @@
+.welcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.loading {
+  display: flex;
+}

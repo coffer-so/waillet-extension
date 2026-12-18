@@ -1,0 +1,1 @@
+export { QuotesBlock } from './QuotesBlock'

@@ -35,8 +35,8 @@ export const MessagePart = (props: Props) => {
 
   const name = dataName(part.type)
   if (!name || !('data' in part)) return null
-  const Component = PartRegistry[name] as ComponentType<{
-    data: AgentDataTypes[typeof name]
-  }>
-  return <Component data={part.data as AgentDataTypes[typeof name]} />
+  const Component = PartRegistry[name] as ComponentType<
+    AgentDataTypes[typeof name]
+  >
+  return <Component {...(part.data as AgentDataTypes[typeof name])} />
 }
