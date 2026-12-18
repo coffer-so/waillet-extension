@@ -1,5 +1,14 @@
-import { PublicKey } from '@solana/web3.js'
-import type { AccountInfo, Connection } from '@solana/web3.js'
+import {
+  PublicKey,
+  TransactionMessage,
+  VersionedTransaction,
+} from '@solana/web3.js'
+import type {
+  AccountInfo,
+  AddressLookupTableAccount,
+  Connection,
+  TransactionInstruction,
+} from '@solana/web3.js'
 import { vi } from 'vitest'
 
 import { SOLANA_GENESIS_HASH } from '@/shared/config/chains'
@@ -35,7 +44,7 @@ export const encodeTokenAccount = (fixture: TokenAccountFixture) => {
     fixture.delegatedAmount ?? 0n,
     true
   )
-  data[108] = 1
+  data[TokenLayout.state] = 1
   return data
 }
 
@@ -82,3 +91,19 @@ export const createMockConnection = (overrides: MockConnection = {}) => {
   }
   return { mock, connection: mock as unknown as Connection }
 }
+
+export const buildTransaction = (
+  payer: string,
+  instructions: TransactionInstruction[],
+  lookups: AddressLookupTableAccount[] = []
+) =>
+  new VersionedTransaction(
+    new TransactionMessage({
+      payerKey: new PublicKey(payer),
+      recentBlockhash: FIXED_BLOCKHASH,
+      instructions,
+    }).compileToV0Message(lookups)
+  )
+
+export const encodeTransaction = (transaction: VersionedTransaction) =>
+  toBase64(transaction.serialize())

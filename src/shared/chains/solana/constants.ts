@@ -54,6 +54,7 @@ export const TokenLayout = {
   amount: 64,
   delegateOption: 72,
   delegate: 76,
+  state: 108,
   delegatedAmount: 121,
   accountTypeOffset: 165,
   extensionsOffset: 166,
