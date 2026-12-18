@@ -27,25 +27,40 @@
       const show = (id, value) => {
         document.getElementById(id).textContent = value
       }
-      document.getElementById('sol-connect').addEventListener('click', async () => {
-        try {
-          const wallet = wallets.find((item) => item.name === 'CWallet')
-          const { accounts } = await wallet.features['standard:connect'].connect()
-          show('sol-result', accounts.map((account) => account.address).join(','))
-        } catch (error) {
-          show('sol-result', `error:${error.code ?? error.message}`)
-        }
-      })
-      document.getElementById('evm-connect').addEventListener('click', async () => {
-        try {
-          const detail = providers.find((item) => item.info.rdns === 'so.coffer.cwallet')
-          const accounts = await detail.provider.request({ method: 'eth_requestAccounts' })
-          show('evm-result', accounts.join(','))
-          show('evm-chain', await detail.provider.request({ method: 'eth_chainId' }))
-        } catch (error) {
-          show('evm-result', `error:${error.code ?? error.message}`)
-        }
-      })
+      document
+        .getElementById('sol-connect')
+        .addEventListener('click', async () => {
+          try {
+            const wallet = wallets.find((item) => item.name === 'CWallet')
+            const { accounts } =
+              await wallet.features['standard:connect'].connect()
+            show(
+              'sol-result',
+              accounts.map((account) => account.address).join(',')
+            )
+          } catch (error) {
+            show('sol-result', `error:${error.code ?? error.message}`)
+          }
+        })
+      document
+        .getElementById('evm-connect')
+        .addEventListener('click', async () => {
+          try {
+            const detail = providers.find(
+              (item) => item.info.rdns === 'so.coffer.cwallet'
+            )
+            const accounts = await detail.provider.request({
+              method: 'eth_requestAccounts',
+            })
+            show('evm-result', accounts.join(','))
+            show(
+              'evm-chain',
+              await detail.provider.request({ method: 'eth_chainId' })
+            )
+          } catch (error) {
+            show('evm-result', `error:${error.code ?? error.message}`)
+          }
+        })
     </script>
   </body>
 </html>
