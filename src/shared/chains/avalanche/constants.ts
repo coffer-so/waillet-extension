@@ -71,6 +71,12 @@ export const AAVE_POOL_ABI = [
   },
 ] as const
 
+export const AaveATokens = {
+  USDC: '0x625E7708f30cA75bfd92586e17077590C60eb4cD',
+} as const satisfies Record<string, EvmAddress>
+
+export const AAVE_REFERRAL_CODE = 0
+
 export const AVAX_TOKEN: TokenRef = TokenDictionary.avalanche.AVAX
 
 export const ERC20_TOKENS: Erc20Token[] = [

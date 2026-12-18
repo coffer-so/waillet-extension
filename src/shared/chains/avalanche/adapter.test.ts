@@ -14,13 +14,22 @@ import { ChainNotAllowedError, StaleReviewError } from '@/shared/lib/errors'
 import type { EvmAddress } from '@/shared/types/chain'
 import { REVIEW_TTL_MS } from '@/shared/types/review'
 import type { SignRequest } from '@/shared/types/review'
-import { createFakeKeys, TEST_ADDRESSES } from '@/test-utils/fakes'
+import {
+  createFakeKeys,
+  fakeEvmRequest,
+  TEST_ADDRESSES,
+} from '@/test-utils/fakes'
 
 import { avalancheAdapter } from './adapter'
 import { setAvalancheTransport } from './client'
 import { ERC20_ABI } from './constants'
 import { createRpcMock, hexQuantity, RpcMockError } from './rpcMock'
 import type { RpcHandler } from './rpcMock'
+
+const builders = vi.hoisted(() => ({ aave: vi.fn(), transfer: vi.fn() }))
+
+vi.mock('./aave', () => ({ buildAaveAction: builders.aave }))
+vi.mock('./transfer', () => ({ buildEvmTransfer: builders.transfer }))
 
 const owner = TEST_ADDRESSES.avalanche
 const stranger: EvmAddress = '0x1111111111111111111111111111111111111111'
@@ -349,10 +358,58 @@ describe('avalancheAdapter.execute', () => {
 })
 
 describe('avalancheAdapter', () => {
-  it('does not build actions yet', async () => {
+  beforeEach(() => {
+    builders.aave.mockReset()
+    builders.transfer.mockReset()
+  })
+
+  it('builds Aave supply and withdraw actions', async () => {
+    const built = [fakeEvmRequest]
+    builders.aave.mockResolvedValue(built)
+    const supply = {
+      family: 'avalanche',
+      op: 'aaveSupply',
+      amount: '20',
+      token: 'USDC',
+    } as const
+    const withdraw = { ...supply, op: 'aaveWithdraw' } as const
+
+    expect(await avalancheAdapter.buildAction(supply, owner)).toBe(built)
+    expect(await avalancheAdapter.buildAction(withdraw, owner)).toBe(built)
+    expect(builders.aave.mock.calls).toEqual([
+      [supply, owner],
+      [withdraw, owner],
+    ])
+    expect(builders.transfer).not.toHaveBeenCalled()
+  })
+
+  it('builds transfers', async () => {
+    const built = [fakeEvmRequest]
+    builders.transfer.mockResolvedValue(built)
+    const transfer = {
+      family: 'avalanche',
+      op: 'transfer',
+      amount: '1',
+      token: 'AVAX',
+      to: stranger,
+    } as const
+
+    expect(await avalancheAdapter.buildAction(transfer, owner)).toBe(built)
+    expect(builders.transfer).toHaveBeenCalledWith(transfer, owner)
+    expect(builders.aave).not.toHaveBeenCalled()
+  })
+
+  it('refuses other action families', async () => {
     await expect(
       avalancheAdapter.buildAction(
-        { family: 'avalanche', op: 'aaveSupply', amount: '1', token: 'USDC' },
+        {
+          family: 'coffer',
+          op: 'swap',
+          amount: '1',
+          tokenIn: 'SOL',
+          tokenOut: 'USDC',
+          slippageBps: 50,
+        },
         owner
       )
     ).rejects.toThrow('Unsupported action')

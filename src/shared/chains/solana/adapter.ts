@@ -13,6 +13,7 @@ import {
 } from '@/shared/types/review'
 
 import { getSolanaBalances } from './balances'
+import { buildCofferSwap } from './cofferSwap'
 import { confirmSolanaSignature } from './confirm'
 import { fromBase64, toBase64 } from './encoding'
 import { reviewSolanaTransaction } from './review'
@@ -249,7 +250,10 @@ const executeMessage = (
 export const solanaAdapter: ChainAdapter = {
   chain: 'solana',
   getBalances: (address) => getSolanaBalances(address),
-  buildAction: async () => {
+  buildAction: async (intent, owner) => {
+    if (intent.family === 'coffer') {
+      return buildCofferSwap(intent, owner)
+    }
     throw new Error('Unsupported action')
   },
   review: async (request, owner) => {

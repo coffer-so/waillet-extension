@@ -10,6 +10,7 @@ import type {
   SignRequest,
 } from '@/shared/types/review'
 
+import { buildAaveAction } from './aave'
 import { getAvalancheBalances } from './balances'
 import { assertAvalancheMainnet, getAvalancheClient } from './client'
 import { confirmEvmTransaction } from './confirm'
@@ -22,6 +23,7 @@ import {
 } from './sign'
 import { reviewStamps } from './stamps'
 import { submitEvmTransaction } from './submit'
+import { buildEvmTransfer } from './transfer'
 import type { TransactionStamp } from './types'
 
 const takeStamp = (request: SignRequest) => {
@@ -85,8 +87,10 @@ const confirm = async (result: ExecuteResult): Promise<Confirmation> => {
 export const avalancheAdapter: ChainAdapter = {
   chain: 'avalanche',
   getBalances: getAvalancheBalances,
-  buildAction: async () => {
-    throw new Error('Unsupported action')
+  buildAction: async (intent, owner) => {
+    if (intent.family !== 'avalanche') throw new Error('Unsupported action')
+    if (intent.op === 'transfer') return buildEvmTransfer(intent, owner)
+    return buildAaveAction(intent, owner)
   },
   review: reviewEvmRequest,
   execute,
