@@ -28,6 +28,10 @@ vi.mock('./rpc', async (importOriginal) => ({
   getConnection: () => holder.connection,
 }))
 
+const swap = vi.hoisted(() => ({ build: vi.fn() }))
+
+vi.mock('./cofferSwap', () => ({ buildCofferSwap: swap.build }))
+
 const owner: string = TEST_ADDRESSES.solana
 const recipient = fixtureAddress(21)
 const ownerKey = new PublicKey(owner).toBytes()
@@ -401,20 +405,41 @@ describe('solanaAdapter.confirm', () => {
 })
 
 describe('solanaAdapter.buildAction', () => {
-  it('supports no action builders yet', async () => {
+  beforeEach(() => {
+    swap.build.mockReset()
+  })
+
+  it('builds Coffer swaps', async () => {
+    const intent = {
+      family: 'coffer',
+      op: 'swap',
+      amount: '1',
+      tokenIn: 'SOL',
+      tokenOut: 'USDC',
+      slippageBps: 50,
+    } as const
+    const built: SignRequest[] = [
+      {
+        kind: 'solana.transaction',
+        source: agentSource,
+        transaction: 'AA==',
+        submit: true,
+      },
+    ]
+    swap.build.mockResolvedValueOnce(built)
+
+    expect(await solanaAdapter.buildAction(intent, owner)).toBe(built)
+    expect(swap.build).toHaveBeenCalledWith(intent, owner)
+  })
+
+  it('refuses other action families', async () => {
     await expect(
       solanaAdapter.buildAction(
-        {
-          family: 'coffer',
-          op: 'swap',
-          amount: '1',
-          tokenIn: 'SOL',
-          tokenOut: 'USDC',
-          slippageBps: 50,
-        },
+        { family: 'avalanche', op: 'aaveSupply', amount: '1', token: 'USDC' },
         owner
       )
     ).rejects.toThrow('Unsupported action')
+    expect(swap.build).not.toHaveBeenCalled()
   })
 })
 
