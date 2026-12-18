@@ -28,6 +28,7 @@ import {
 import {
   ReasonDictionary,
   ReviewCopyDictionary,
+  SignedContentDictionary,
   ReviewTitleDictionary,
   UnlockCopyDictionary,
   WarningDictionary,
@@ -169,6 +170,46 @@ describe('ReviewSheet', () => {
     )
 
     expect(await signButton()).toBeEnabled()
+  })
+
+  it('shows the decoded text of a message request', async () => {
+    useAdapter()
+    renderSheet({
+      request: {
+        kind: 'solana.message',
+        source: {
+          type: 'dapp',
+          origin: 'https://app.example',
+          requestId: 'r1',
+        },
+        message: btoa('Welcome to app.example'),
+      },
+    })
+
+    expect(
+      await screen.findByText('Welcome to app.example')
+    ).toBeInTheDocument()
+    expect(await signButton()).toBeInTheDocument()
+  })
+
+  it('warns when a message is not readable text and shows its hex', async () => {
+    useAdapter()
+    renderSheet({
+      request: {
+        kind: 'solana.message',
+        source: {
+          type: 'dapp',
+          origin: 'https://app.example',
+          requestId: 'r1',
+        },
+        message: btoa(String.fromCharCode(0, 1, 2, 255)),
+      },
+    })
+
+    expect(
+      await screen.findByText(SignedContentDictionary.notReadable)
+    ).toBeInTheDocument()
+    expect(screen.getByText('0x000102ff')).toBeInTheDocument()
   })
 
   it('maps every warning code to its copy', async () => {

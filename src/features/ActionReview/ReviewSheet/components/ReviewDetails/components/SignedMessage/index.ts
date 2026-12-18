@@ -1,0 +1,1 @@
+export { SignedMessage } from './SignedMessage'

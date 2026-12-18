@@ -65,6 +65,15 @@ export const ReviewCopyDictionary = {
   explorer: 'View in explorer',
 } as const satisfies Record<string, string>
 
+export const SignedContentDictionary = {
+  message: 'Message',
+  notReadable: 'This message is not readable text',
+  domain: 'Domain',
+  chainId: 'Chain ID',
+  verifyingContract: 'Verifying contract',
+  primaryType: 'Primary type',
+} as const satisfies Record<string, string>
+
 export const ExecutionStatusDictionary = {
   pending: 'Pending',
   confirmed: 'Confirmed',

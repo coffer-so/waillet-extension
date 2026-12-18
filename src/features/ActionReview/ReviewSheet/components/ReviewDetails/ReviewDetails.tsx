@@ -11,11 +11,14 @@ import { Switch } from '@/shared/ui/Switch'
 import { ReviewCopyDictionary, WarningDictionary } from '../../../constants'
 import { reasonCopy } from '../../../lib/reasonCopy'
 import { reviewRows } from '../../../lib/reviewRows'
+import { signedContent } from '../../../lib/signedContent'
 
+import { SignedMessage } from './components'
 import s from './ReviewDetails.module.scss'
 
 type Props = {
   review: Review | null
+  owner: string | null
   loading: boolean
   failed: boolean
   understood: boolean
@@ -24,8 +27,15 @@ type Props = {
 }
 
 export const ReviewDetails = (props: Props) => {
-  const { review, loading, failed, understood, onRetry, onUnderstoodChange } =
-    props
+  const {
+    review,
+    owner,
+    loading,
+    failed,
+    understood,
+    onRetry,
+    onUnderstoodChange,
+  } = props
 
   if (!review) {
     return failed && !loading ? (
@@ -44,10 +54,12 @@ export const ReviewDetails = (props: Props) => {
 
   const { hero, rows } = reviewRows(review)
   const reason = reasonCopy(review.undeterminedReason)
+  const content = signedContent(review.request, owner)
 
   return (
     <div className={s.details}>
       {hero && <p className={cn(s.hero, s[hero.tone])}>{hero.value}</p>}
+      {content && <SignedMessage content={content} />}
       <SummaryList items={rows} />
       {review.warnings.length > 0 && (
         <ul className={s.warnings}>
