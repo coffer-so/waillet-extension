@@ -56,7 +56,7 @@ export const Home = () => {
   return (
     <div className={s.page}>
       <div aria-hidden={sheet.open} className={s.home} inert={sheet.open}>
-        <HomeHeader addresses={addresses} />
+        <HomeHeader addresses={addresses} onOpenAgent={() => openAgent('')} />
         <main className={s.content}>
           <TotalBalance data={portfolio.data} loading={portfolio.loading} />
           <ActionTiles onAction={handleAction} />

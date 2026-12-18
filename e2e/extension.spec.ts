@@ -42,7 +42,8 @@ test('imports the public vector and shows both addresses', async () => {
   const page = await openSidePanel(context, extensionId)
   await importTestWallet(page)
   await expect(page.getByText('HAgk…Kpqk')).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('tab', { name: 'Avalanche' }).click()
+  await page.getByRole('button', { name: /Account 1/ }).click()
+  await page.getByRole('menuitem', { name: /Avalanche/ }).click()
   await expect(page.getByText('0x98…da94')).toBeVisible()
   await expect(page.getByText('Unavailable').first()).toBeVisible({
     timeout: 20_000,
@@ -87,6 +88,7 @@ test('signs an agent transfer plan against an intercepted RPC', async () => {
   await importTestWallet(page)
   await expect(page.getByText('HAgk…Kpqk')).toBeVisible({ timeout: 20_000 })
 
+  await page.getByRole('button', { name: 'Open agent' }).click()
   await page
     .getByPlaceholder('Ask the agent')
     .fill(`send 0.1 SOL to ${RECIPIENT}`)
@@ -114,6 +116,7 @@ test('answers a chat message from the local backend', async () => {
   await blockAvalancheRpc(context)
   const page = await openSidePanel(context, extensionId)
   await importTestWallet(page)
+  await page.getByRole('button', { name: 'Ask agent' }).click()
   await page.getByPlaceholder('Ask the agent').fill('What is my balance?')
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.locator('text=/SOL/').nth(1)).toBeVisible({
