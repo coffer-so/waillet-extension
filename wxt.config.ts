@@ -17,6 +17,7 @@ export default defineConfig({
       toHostPattern(agentApiUrl),
       'https://solana-rpc.publicnode.com/*',
       'https://api.avax.network/*',
+      'https://api.coffer.so/*',
     ],
     side_panel: { default_path: 'sidepanel.html' },
     web_accessible_resources: [
