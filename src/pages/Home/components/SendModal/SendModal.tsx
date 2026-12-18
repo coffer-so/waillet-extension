@@ -6,6 +6,7 @@ import cn from 'classnames'
 import { useModal } from '@/providers/ModalProvider'
 import type { ChainId } from '@/shared/types/chain'
 import { Button } from '@/shared/ui/Button'
+import { Input } from '@/shared/ui/Input'
 import { InputField } from '@/shared/ui/InputField'
 import { Modal } from '@/shared/ui/Modal'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -33,17 +34,16 @@ type Props = {
 
 const SendModalCopyDictionary = {
   title: 'Send',
-  token: 'Token',
   tokens: 'Token to send',
   balance: 'Balance',
   recipient: 'Recipient',
-  recipientPlaceholder: 'Address',
+  recipientPlaceholder: 'Recipient address',
   invalidRecipient: 'Not a valid address for this network.',
   amount: 'Amount',
   invalidAmount: 'Enter a valid amount.',
   exceedsBalance: 'Amount exceeds the balance.',
   max: 'Max',
-  review: 'Review',
+  send: 'Send',
   empty: 'No tokens to send on this network.',
   unavailable: 'Balances are unavailable.',
   buildFailed: 'Could not prepare the transfer.',
@@ -169,51 +169,49 @@ export const SendModal = (props: Props) => {
         noValidate
         onSubmit={(event) => void handleSubmit(event)}
       >
-        <div className={s.section}>
-          <span className={s.label}>{SendModalCopyDictionary.token}</span>
-          {renderTokens()}
-          {token && (
-            <span className={s.hint}>
-              {SendModalCopyDictionary.balance}{' '}
-              {formatTokenAmount(token.raw, token.decimals)} {token.symbol}
-            </span>
-          )}
-        </div>
-        <InputField
-          autoComplete="off"
-          className={s.field}
-          error={recipientError}
-          label={SendModalCopyDictionary.recipient}
-          onChange={(event) => setRecipient(event.target.value)}
-          placeholder={SendModalCopyDictionary.recipientPlaceholder}
-          spellCheck={false}
-          value={recipient}
-        />
-        <div className={s.amountRow}>
-          <InputField
+        <div className={s.hero}>
+          <Input
+            aria-invalid={Boolean(amountError)}
+            aria-label={SendModalCopyDictionary.amount}
             autoComplete="off"
-            className={s.field}
+            autoFocus
+            className={s.amount}
             disabled={!token}
-            error={amountError}
             inputMode="decimal"
-            label={SendModalCopyDictionary.amount}
             onChange={(event) => setAmount(event.target.value)}
             placeholder="0"
             value={amount}
           />
-          <button
-            className={s.max}
-            disabled={!token}
-            onClick={fillMax}
-            type="button"
-          >
-            {SendModalCopyDictionary.max}
-          </button>
+          {token && (
+            <div className={s.meta}>
+              <span>
+                {SendModalCopyDictionary.balance}{' '}
+                {formatTokenAmount(token.raw, token.decimals)} {token.symbol}
+              </span>
+              <button className={s.max} onClick={fillMax} type="button">
+                {SendModalCopyDictionary.max}
+              </button>
+            </div>
+          )}
+          {amountError && <p className={s.error}>{amountError}</p>}
+          {renderTokens()}
         </div>
-        {buildError && <p className={s.error}>{buildError}</p>}
-        <Button disabled={!ready} fullWidth loading={building} type="submit">
-          {SendModalCopyDictionary.review}
-        </Button>
+        <div className={s.bottom}>
+          <InputField
+            autoComplete="off"
+            className={s.field}
+            error={recipientError}
+            label={SendModalCopyDictionary.recipient}
+            onChange={(event) => setRecipient(event.target.value)}
+            placeholder={SendModalCopyDictionary.recipientPlaceholder}
+            spellCheck={false}
+            value={recipient}
+          />
+          {buildError && <p className={s.error}>{buildError}</p>}
+          <Button disabled={!ready} fullWidth loading={building} type="submit">
+            {SendModalCopyDictionary.send}
+          </Button>
+        </div>
       </form>
     </Modal>
   )

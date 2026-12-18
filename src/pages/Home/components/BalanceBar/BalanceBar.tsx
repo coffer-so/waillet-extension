@@ -1,6 +1,6 @@
 import { useModal } from '@/providers/ModalProvider'
 import { useNetwork } from '@/providers/NetworkProvider'
-import receiveSvg from '@/shared/assets/icons/actions/receive.svg?raw'
+import qrSvg from '@/shared/assets/icons/actions/qr.svg?raw'
 import sendSvg from '@/shared/assets/icons/actions/send.svg?raw'
 import walletSvg from '@/shared/assets/icons/actions/wallet.svg?raw'
 import type { WalletAddresses } from '@/shared/types/chain'
@@ -63,7 +63,7 @@ export const BalanceBar = (props: Props) => {
     },
     {
       key: 'receive',
-      svg: receiveSvg,
+      svg: qrSvg,
       label: BalanceBarCopyDictionary.receive,
       disabled: !addresses,
       onClick: () => {

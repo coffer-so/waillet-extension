@@ -227,7 +227,7 @@ describe('Home', () => {
       'aria-pressed',
       'true'
     )
-    const review = within(dialog).getByRole('button', { name: 'Review' })
+    const review = within(dialog).getByRole('button', { name: 'Send' })
     expect(review).toBeDisabled()
 
     const recipient = within(dialog).getByLabelText('Recipient')
