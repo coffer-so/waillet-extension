@@ -11,9 +11,9 @@ const isZero = (bytes: Uint8Array) => bytes.every((byte) => byte === 0)
 
 const unlocked = async () => {
   const vault = await lockVault(TEST_MNEMONIC, 'pw')
-  const { keyBytes } = await unlockVault(vault, 'pw')
+  const { key } = await unlockVault(vault, 'pw')
   await writeVault(vault)
-  vi.spyOn(session, 'get').mockResolvedValue(Array.from(keyBytes))
+  vi.spyOn(session, 'get').mockResolvedValue(key)
 }
 
 describe('withKeys', () => {
@@ -29,7 +29,11 @@ describe('withKeys', () => {
   })
 
   it('throws LockedError when no vault is stored', async () => {
-    vi.spyOn(session, 'get').mockResolvedValue(new Array(32).fill(1))
+    vi.spyOn(session, 'get').mockResolvedValue(
+      await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+        'decrypt',
+      ])
+    )
     const run = vi.fn()
     await expect(withKeys(run)).rejects.toBeInstanceOf(LockedError)
     expect(run).not.toHaveBeenCalled()
@@ -37,7 +41,11 @@ describe('withKeys', () => {
 
   it('clears the stash and throws LockedError when the key does not fit the vault', async () => {
     await writeVault(await lockVault(TEST_MNEMONIC, 'pw'))
-    vi.spyOn(session, 'get').mockResolvedValue(new Array(32).fill(1))
+    vi.spyOn(session, 'get').mockResolvedValue(
+      await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+        'decrypt',
+      ])
+    )
     const clear = vi.spyOn(session, 'clear').mockResolvedValue()
     await expect(withKeys(vi.fn())).rejects.toBeInstanceOf(LockedError)
     expect(clear).toHaveBeenCalledOnce()

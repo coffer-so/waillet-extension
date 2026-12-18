@@ -9,18 +9,12 @@ import { session } from './client'
 const readMnemonic = async () => {
   const stashed = await session.get()
   if (!stashed) throw new LockedError()
-  const keyBytes = Uint8Array.from(stashed)
-  stashed.fill(0)
-  try {
-    const vault = await readVault()
-    if (!vault) throw new LockedError()
-    return await decryptWithKey(vault, keyBytes).catch(async () => {
-      await session.clear()
-      throw new LockedError()
-    })
-  } finally {
-    keyBytes.fill(0)
-  }
+  const vault = await readVault()
+  if (!vault) throw new LockedError()
+  return decryptWithKey(vault, stashed).catch(async () => {
+    await session.clear()
+    throw new LockedError()
+  })
 }
 
 export const withKeys = async <T>(

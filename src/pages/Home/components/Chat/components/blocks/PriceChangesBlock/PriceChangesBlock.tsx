@@ -2,8 +2,6 @@ import cn from 'classnames'
 
 import type { WalletUiBlockOf, WalletUiToken } from '@/shared/lib/walletUi'
 import type { ChainId } from '@/shared/types/chain'
-import { ListRow } from '@/shared/ui/ListRow'
-import { TokenIcon } from '@/shared/ui/TokenIcon'
 
 import {
   assetKey,
@@ -13,6 +11,7 @@ import {
   formatUnixTime,
 } from '../../../lib/displayFormat'
 import { BlockCard } from '../../BlockCard'
+import { MetricRow } from '../../MetricRow/MetricRow'
 
 import s from './PriceChangesBlock.module.scss'
 
@@ -83,8 +82,7 @@ const buildRows = (props: Props): ChangeRow[] => {
 }
 
 export const PriceChangesBlock = (props: Props) => {
-  const { chain } = props
-  const rows = buildRows(props)
+  const rows = buildRows(props).filter((row) => row.now?.amount !== '0')
 
   return (
     <BlockCard
@@ -101,13 +99,7 @@ export const PriceChangesBlock = (props: Props) => {
         <ul className={s.list}>
           {rows.map((row) => (
             <li key={row.key}>
-              <ListRow
-                avatar={
-                  <TokenIcon
-                    symbol={row.symbol}
-                    token={{ chain, id: row.key }}
-                  />
-                }
+              <MetricRow
                 primaryValue={
                   <span className={cn(s.change, changeTone(row.changePct))}>
                     {row.changePct === null

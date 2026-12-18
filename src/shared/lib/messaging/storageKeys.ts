@@ -1,5 +1,7 @@
 export const StorageKeys = {
   vault: 'vault',
+  vaultUnlockAttempts: 'vaultUnlockAttempts',
+  lockEpoch: 'lockEpoch',
   deviceId: 'deviceId',
   addresses: 'addresses',
   activeChain: 'activeChain',

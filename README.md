@@ -1,6 +1,10 @@
 # Waillet extension
 
-Chrome MV3 wallet for Solana mainnet and Avalanche C-Chain with an agent chat backed by the Waillet backend.
+Waillet is a Chrome wallet for Solana and Avalanche. It shows balances, answers DeFi questions, and lets you review supported transfers and swaps before signing locally.
+
+[Download the Chrome ZIP](https://github.com/coffer-so/waillet-extension/raw/refs/heads/main/releases/waillet-chrome.zip) or build it with Node.js 22 and `npm ci && npm run zip` (output in `.output/`). Unzip it, open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the extracted folder containing `manifest.json`.
+
+Made by the [Coffer team](https://coffer.so) · [@sepezho](https://x.com/sepezho) · [@fiezzyy](https://x.com/fiezzyy)
 
 ## Setup
 
@@ -29,7 +33,7 @@ cp .env.example .env
 
 ## Backend
 
-The agent API base URL comes from `VITE_AGENT_API_URL` (default `http://127.0.0.1:8787`). See the backend README for running it locally.
+The agent API base URL comes from `VITE_AGENT_API_URL` (default `https://waillet-be.coffer.so`). Release builds only accept this exact HTTPS origin. Development allows explicit HTTP loopback. Wallet prices come from one fixed public Waillet feed without sending watched mints. The extension does not request token pictures.
 
 ## Plan
 

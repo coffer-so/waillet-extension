@@ -1,14 +1,12 @@
 import { z } from 'zod'
 
-import { OnboardingCopyDictionary } from './OnboardingCopyDictionary'
+import { strongPassword, passwordRule } from '@/shared/lib/vault/password'
 
-const MIN_PASSWORD_LENGTH = 8
+import { OnboardingCopyDictionary } from './OnboardingCopyDictionary'
 
 export const setPasswordSchema = z
   .object({
-    password: z
-      .string()
-      .min(MIN_PASSWORD_LENGTH, OnboardingCopyDictionary.passwordTooShort),
+    password: z.string().refine(strongPassword, passwordRule),
     confirm: z.string(),
   })
   .refine((values) => values.password === values.confirm, {

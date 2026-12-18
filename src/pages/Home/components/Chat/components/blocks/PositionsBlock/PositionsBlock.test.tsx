@@ -18,6 +18,41 @@ const positionsOf = (fixture: unknown) => {
 }
 
 describe('PositionsBlock', () => {
+  it('omits empty protocol and staking rows on both networks', () => {
+    const { container } = render(
+      <>
+        <PositionsBlock
+          block={{
+            type: 'positions',
+            sources: {
+              coffer: { count: 0, usd: 0, items: [] },
+              kamino: { count: 0, depositsUsd: 0, debtUsd: 0 },
+              staking: null,
+              indexed: null,
+            },
+          }}
+          chain="solana"
+        />
+        <PositionsBlock
+          block={{
+            type: 'positions',
+            sources: {
+              aave: {
+                collateralUsd8: '0',
+                debtUsd8: '0',
+                availableUsd8: '0',
+                healthFactor: null,
+              },
+              uniswapNfts: '0',
+            },
+          }}
+          chain="avalanche"
+        />
+      </>
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+
   it('shows Solana protocol and staking rows separately', () => {
     render(<PositionsBlock {...positionsOf(walletOpen)} />)
     expect(

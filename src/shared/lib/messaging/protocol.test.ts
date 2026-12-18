@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   parseApprovalMessage,
   parseDappRequest,
-  parseSessionMessage,
-  parseSessionReply,
+  parseEnvelope,
   RpcError,
 } from './protocol'
 
@@ -52,16 +51,10 @@ describe('protocol', () => {
     ).toBeNull()
   })
 
-  it('round-trips a session set message', () => {
-    expect(parseSessionMessage({ op: 'set', key: [1, 2] })).toEqual({
-      op: 'set',
-      key: [1, 2],
-    })
-  })
-
-  it('rejects a session key with non-byte values', () => {
-    expect(parseSessionMessage({ op: 'set', key: [256] })).toBeNull()
-    expect(parseSessionReply({ key: null })).toEqual({ key: null })
+  it('rejects the retired session channel', () => {
+    expect(
+      parseEnvelope({ channel: 'waillet:session', data: { op: 'get' } })
+    ).toBeNull()
   })
 
   it('parses approval answers', () => {

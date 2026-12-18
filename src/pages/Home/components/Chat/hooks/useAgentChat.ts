@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { useChat } from '@ai-sdk/react'
 import { generateId } from 'ai'
@@ -92,9 +99,7 @@ export const useAgentChat = () => {
   const buildersRef = useRef(new Map<string, Tracked<BuilderRecord>>())
   const contextRef = useRef({ activeChain, addresses, session })
 
-  useEffect(() => {
-    contextRef.current = { activeChain, addresses, session }
-  }, [activeChain, addresses, session])
+  const pendingRef = useRef<{ previous: AgentMessage[] } | null>(null)
 
   const transport = useMemo(
     () =>
@@ -130,7 +135,7 @@ export const useAgentChat = () => {
       }
     },
   })
-  const { setMessages, sendMessage, clearError } = chat
+  const { setMessages, sendMessage, clearError, stop } = chat
 
   const notify = useCallback(
     (text: string, href?: string) =>
@@ -171,14 +176,45 @@ export const useAgentChat = () => {
     ])
   }, [history, setMessages])
 
-  useEffect(
-    () => onChainChange(() => cancelCards()),
-    [onChainChange, cancelCards]
+  const discardTurn = useCallback(
+    (reset = false) => {
+      const pending = pendingRef.current
+      pendingRef.current = null
+      void stop()
+      if (reset) setMessages([])
+      else if (pending) setMessages(pending.previous)
+      cancelCards()
+      setDraft(null)
+      clearError()
+    },
+    [stop, setMessages, cancelCards, clearError]
   )
 
-  useEffect(() => {
-    cancelCards()
-  }, [addresses?.solana, addresses?.avalanche, cancelCards])
+  useLayoutEffect(
+    () => onChainChange(() => discardTurn()),
+    [onChainChange, discardTurn]
+  )
+
+  useLayoutEffect(() => {
+    const previous = contextRef.current
+    contextRef.current = { activeChain, addresses, session }
+    if (
+      previous.addresses?.solana !== addresses?.solana ||
+      previous.addresses?.avalanche !== addresses?.avalanche ||
+      (previous.session !== null && previous.session !== session)
+    ) {
+      discardTurn(true)
+    } else if (previous.activeChain !== activeChain) discardTurn()
+  }, [activeChain, addresses, session, discardTurn])
+
+  useLayoutEffect(
+    () => () => {
+      pendingRef.current = null
+      void stop()
+      discard()
+    },
+    [stop, discard]
+  )
 
   const fail = useCallback(
     (error: unknown) => {
@@ -237,7 +273,42 @@ export const useAgentChat = () => {
   }
 
   const send = (text: string) => {
-    void sendMessage({ text }, { metadata: startTurn(text) })
+    if (
+      pendingRef.current ||
+      chat.status === 'submitted' ||
+      chat.status === 'streaming'
+    )
+      return false
+    const pending = { previous: chat.messages }
+    pendingRef.current = pending
+    const metadata = startTurn(text)
+    const submit = async () => {
+      if (pendingRef.current === pending)
+        await sendMessage({ text }, { metadata })
+    }
+    // The popup and side panel share an extension origin. Never queue a
+    // delayed send that could run after the user's wallet context changes.
+    const attempt = navigator.locks
+      ? navigator.locks.request(
+          'waillet-chat',
+          { ifAvailable: true },
+          async (lock) => {
+            if (lock) await submit()
+            else if (pendingRef.current === pending) {
+              prefill(text)
+              notify('A reply is in progress in another window.')
+            }
+          }
+        )
+      : submit()
+    void attempt
+      .catch((error) => {
+        if (pendingRef.current === pending) fail(error)
+      })
+      .finally(() => {
+        if (pendingRef.current === pending) pendingRef.current = null
+      })
+    return true
   }
 
   const onUnlocked = useCallback(() => {
@@ -248,7 +319,7 @@ export const useAgentChat = () => {
 
   const reviewTransaction = (cardId: string) => {
     const record = transactionsRef.current.get(cardId)
-    if (!record) return
+    if (!record || record.startedAt !== proposals.begin()) return
     const settle = (status: CardStatus) => {
       if (status === 'cancelled' && transactionsRef.current.has(cardId)) {
         setCardStatus(cardId, 'ready')
@@ -272,7 +343,7 @@ export const useAgentChat = () => {
   const openBuilder = (cardId: string) => {
     const record = buildersRef.current.get(cardId)
     const current = contextRef.current.addresses
-    if (!record || !current) return
+    if (!record || !current || record.startedAt !== proposals.begin()) return
     if (record.intent === null) {
       openModal(SendModal, {
         chain: record.chain,
@@ -300,6 +371,7 @@ export const useAgentChat = () => {
         )
       })
       .catch((error: unknown) => {
+        if (record.startedAt !== proposals.begin()) return
         const detail =
           error instanceof Error && error.message ? ` ${error.message}` : ''
         notify(`${ChatCopyDictionary.buildFailed}${detail}`)

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
@@ -47,7 +47,7 @@ vi.mock('@/shared/lib/vault/crypto', async (importOriginal) => {
       if (password !== 'correct-password') {
         throw new original.WrongPasswordError()
       }
-      return { mnemonic: 'unused', keyBytes: new Uint8Array([7, 8, 9]) }
+      return { mnemonic: 'unused', key: [7, 8, 9] }
     }),
   }
 })
@@ -194,19 +194,25 @@ describe('SessionProvider', () => {
   })
 
   it('touches the session on activity at most once per 5 s', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    const start = Date.UTC(2026, 0, 1)
+    vi.useFakeTimers({ toFake: ['Date'], now: start })
     try {
       await fakeBrowser.storage.local.set({ [StorageKeys.vault]: storedVault })
       fakeSession.key = [1, 2, 3]
       const touch = vi.spyOn(fakeSession, 'touch')
-      renderSession()
-      await screen.findByText('unlocked')
+      // Flush the passive effect that installs listeners after the async refresh.
+      await act(async () => {
+        renderSession()
+      })
+      expect(screen.getByTestId('status')).toHaveTextContent('unlocked')
       window.dispatchEvent(new Event('pointerdown'))
+      expect(touch).toHaveBeenCalledOnce()
+      vi.setSystemTime(start + 4_999)
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
       expect(touch).toHaveBeenCalledOnce()
-      vi.advanceTimersByTime(5_000)
-      window.dispatchEvent(new Event('pointerdown'))
-      await waitFor(() => expect(touch).toHaveBeenCalledTimes(2))
+      vi.setSystemTime(start + 5_000)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b' }))
+      expect(touch).toHaveBeenCalledTimes(2)
     } finally {
       vi.useRealTimers()
     }

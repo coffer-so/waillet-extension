@@ -37,18 +37,14 @@ const PositionsCopyDictionary = {
   protocols: 'Protocols',
   staking: 'Staking',
   coffer: 'Coffer',
-  kamino: 'Kamino',
   kaminoDeposits: 'Kamino deposits',
   kaminoDebt: 'Kamino debt',
-  indexed: 'Other protocols',
-  aave: 'Aave V3',
   collateral: 'Aave collateral',
   debt: 'Aave debt',
   available: 'Aave available to borrow',
   health: 'Aave health factor',
   uniswap: 'Uniswap V3 positions',
   uniswapNote: 'NFT ownership alone does not mean active liquidity.',
-  none: 'None',
   unavailableHint: 'Positions are unavailable right now.',
   excluded: 'Not included in the token total.',
   initialized: 'Initialized',
@@ -79,75 +75,42 @@ const solanaSections = (sources: SolanaSources): Section[] => {
   const { coffer, kamino, staking, indexed } = sources
   const protocols: Rows = []
 
-  if (coffer === null) {
-    protocols.push({
-      label: PositionsCopyDictionary.coffer,
-      value: PositionsCopyDictionary.dash,
-    })
-  } else {
+  if (coffer && (coffer.count > 0 || coffer.usd > 0)) {
     protocols.push({
       label: `${PositionsCopyDictionary.coffer} · ${countLabel(coffer.count, 'position')}`,
       value: formatUsdNumber(coffer.usd),
     })
     for (const item of coffer.items)
-      protocols.push({ label: item.label, value: usdOrDash(item.valueUsd) })
+      if (item.valueUsd !== 0)
+        protocols.push({ label: item.label, value: usdOrDash(item.valueUsd) })
   }
 
-  if (kamino === null) {
-    protocols.push({
-      label: PositionsCopyDictionary.kamino,
-      value: PositionsCopyDictionary.dash,
-    })
-  } else if (kamino.count === 0) {
-    protocols.push({
-      label: PositionsCopyDictionary.kamino,
-      value: PositionsCopyDictionary.none,
-    })
-  } else {
-    protocols.push(
-      {
+  if (kamino && (kamino.count || kamino.debtUsd || kamino.depositsUsd)) {
+    if (kamino.depositsUsd !== 0)
+      protocols.push({
         label: PositionsCopyDictionary.kaminoDeposits,
         value: usdOrDash(kamino.depositsUsd),
-      },
-      {
+      })
+    if (kamino.debtUsd !== 0)
+      protocols.push({
         label: PositionsCopyDictionary.kaminoDebt,
         value: usdOrDash(kamino.debtUsd),
-      }
-    )
+      })
   }
 
-  if (indexed === null) {
-    protocols.push({
-      label: PositionsCopyDictionary.indexed,
-      value: PositionsCopyDictionary.dash,
-    })
-  } else {
-    for (const item of indexed.items)
+  for (const item of indexed?.items ?? [])
+    if (item.valueUsd !== 0)
       protocols.push({
         label: `${item.platformId} · ${item.type}`,
         value: usdOrDash(item.valueUsd),
       })
-  }
 
-  const stakes: Rows =
-    staking === null
-      ? [
-          {
-            label: PositionsCopyDictionary.staking,
-            value: PositionsCopyDictionary.dash,
-          },
-        ]
-      : staking.items.length === 0
-        ? [
-            {
-              label: PositionsCopyDictionary.staking,
-              value: PositionsCopyDictionary.none,
-            },
-          ]
-        : staking.items.map((stake) => ({
-            label: `${shortenAddress(stake.account)} · ${StakeStateDictionary[stake.state]}`,
-            value: `${formatRawToken(stake.lamports, SOL_DECIMALS)} SOL`,
-          }))
+  const stakes: Rows = (staking?.items ?? [])
+    .filter((stake) => stake.lamports !== '0')
+    .map((stake) => ({
+      label: `${shortenAddress(stake.account)} · ${StakeStateDictionary[stake.state]}`,
+      value: `${formatRawToken(stake.lamports, SOL_DECIMALS)} SOL`,
+    }))
 
   return [
     { title: PositionsCopyDictionary.protocols, rows: protocols },
@@ -164,45 +127,42 @@ const healthTone = (healthFactor: string) => {
 
 const avalancheSections = (sources: AvalancheSources): Section[] => {
   const { aave, uniswapNfts } = sources
-  const rows: Rows =
-    aave === null
-      ? [
-          {
-            label: PositionsCopyDictionary.aave,
-            value: PositionsCopyDictionary.dash,
-          },
-        ]
-      : [
-          {
-            label: PositionsCopyDictionary.collateral,
-            value: formatUsd8(aave.collateralUsd8),
-          },
-          {
-            label: PositionsCopyDictionary.debt,
-            value: formatUsd8(aave.debtUsd8),
-          },
-          {
-            label: PositionsCopyDictionary.available,
-            value: formatUsd8(aave.availableUsd8),
-          },
+  const rows: Rows = []
+  if (aave) {
+    if (aave.collateralUsd8 !== '0')
+      rows.push({
+        label: PositionsCopyDictionary.collateral,
+        value: formatUsd8(aave.collateralUsd8),
+      })
+    if (aave.debtUsd8 !== '0')
+      rows.push({
+        label: PositionsCopyDictionary.debt,
+        value: formatUsd8(aave.debtUsd8),
+      })
+    if (aave.availableUsd8 !== '0')
+      rows.push({
+        label: PositionsCopyDictionary.available,
+        value: formatUsd8(aave.availableUsd8),
+      })
+    if (aave.debtUsd8 !== '0' || aave.healthFactor !== null)
+      rows.push({
+        label: PositionsCopyDictionary.health,
+        value:
           aave.healthFactor === null
-            ? {
-                label: PositionsCopyDictionary.health,
-                value: PositionsCopyDictionary.dash,
-              }
-            : {
-                label: PositionsCopyDictionary.health,
-                value: formatDecimal(aave.healthFactor),
-                tone: healthTone(aave.healthFactor),
-              },
-        ]
-  rows.push({
-    label: PositionsCopyDictionary.uniswap,
-    value:
-      uniswapNfts === null
-        ? PositionsCopyDictionary.dash
-        : countLabel(Number(uniswapNfts), 'NFT'),
-  })
+            ? PositionsCopyDictionary.dash
+            : formatDecimal(aave.healthFactor),
+        tone:
+          aave.healthFactor === null
+            ? 'warning'
+            : healthTone(aave.healthFactor),
+      })
+  }
+  if (uniswapNfts !== null && uniswapNfts !== '0')
+    rows.push({
+      label: PositionsCopyDictionary.uniswap,
+      value: countLabel(Number(uniswapNfts), 'NFT'),
+    })
+
   return [
     {
       title: PositionsCopyDictionary.protocols,
@@ -230,9 +190,13 @@ export const PositionsBlock = (props: Props) => {
     )
   }
 
-  const sections = isSolanaSources(sources)
-    ? solanaSections(sources)
-    : avalancheSections(sources)
+  const sections = (
+    isSolanaSources(sources)
+      ? solanaSections(sources)
+      : avalancheSections(sources)
+  ).filter((section) => section.rows.length > 0)
+
+  if (!sections.length) return null
 
   return (
     <BlockCard

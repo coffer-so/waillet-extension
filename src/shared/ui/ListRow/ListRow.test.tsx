@@ -10,7 +10,6 @@ describe('ListRow', () => {
     render(
       <ListRow
         action={{ label: 'Buy SOL', icon: <span>+</span>, onClick: onAction }}
-        avatar={<span>S</span>}
         onClick={onRow}
         primaryValue="12.5"
         secondaryValue="$1,200"

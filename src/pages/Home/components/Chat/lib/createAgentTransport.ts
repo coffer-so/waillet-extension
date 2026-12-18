@@ -148,6 +148,7 @@ export const createAgentTransport = (
       for (const [index, delta] of chunks.entries()) {
         if (signal?.aborted) break
         if (index > 0) await wait(delayMs, signal)
+        if (signal?.aborted) break
         writer.write({ type: 'text-delta', id, delta })
       }
     }
@@ -174,27 +175,30 @@ export const createAgentTransport = (
     const turn = toTurn(metadata)
     let reply: ChatReply
     try {
+      abortSignal?.throwIfAborted()
       reply = await send({
+        signal: abortSignal,
         message,
         chain: turn.chain,
         account: turn.account,
         evmAddress: turn.evmAddress,
       })
     } catch (error) {
+      abortSignal?.throwIfAborted()
       if (error instanceof LockedError) throw error
       return streamOf((writer) =>
         writer.write(noticePart(chatErrorCopy(error)))
       )
     }
+    abortSignal?.throwIfAborted()
     if (!turn.isCurrent(reply))
       return streamOf((writer) =>
         writer.write(noticePart(ChatCopyDictionary.staleReply))
       )
-    const extras = replyExtras(turn, reply)
     return streamOf(async (writer) => {
       await writeText(writer, reply.answer, abortSignal)
-      if (abortSignal?.aborted) return
-      for (const part of extras) writer.write(part)
+      if (abortSignal?.aborted || !turn.isCurrent(reply)) return
+      for (const part of replyExtras(turn, reply)) writer.write(part)
     })
   }
 

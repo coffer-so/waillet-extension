@@ -7,7 +7,6 @@ export const Channel = {
   content: 'waillet:content',
   dapp: 'waillet:dapp',
   approval: 'waillet:approval',
-  session: 'waillet:session',
 } as const
 
 export type ChannelName = (typeof Channel)[keyof typeof Channel]
@@ -47,12 +46,6 @@ export type PendingDappRequest = DappRequest & {
   address: string
   createdAt: number
 }
-export type SessionMessage =
-  | { op: 'get' }
-  | { op: 'set'; key: number[] }
-  | { op: 'touch' }
-  | { op: 'clear' }
-export type SessionReply = { key: number[] | null }
 export type ApprovalMessage =
   | { op: 'get'; id: string }
   | {
@@ -81,7 +74,6 @@ export const RpcError = {
 
 const chainSchema = z.enum(['solana', 'avalanche'])
 const errorSchema = z.object({ code: z.number().int(), message: z.string() })
-const byteSchema = z.number().int().min(0).max(255)
 
 const dappRequestSchema = z.object({
   id: z.string().min(1),
@@ -102,15 +94,6 @@ const pendingDappRequestSchema = dappRequestSchema.extend({
   address: z.string(),
   createdAt: z.number(),
 })
-
-const sessionMessageSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('get') }),
-  z.object({ op: z.literal('set'), key: z.array(byteSchema).min(1) }),
-  z.object({ op: z.literal('touch') }),
-  z.object({ op: z.literal('clear') }),
-])
-
-const sessionReplySchema = z.object({ key: z.array(byteSchema).nullable() })
 
 const approvalMessageSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('get'), id: z.string().min(1) }),
@@ -135,7 +118,6 @@ const envelopeSchema = z.object({
     Channel.content,
     Channel.dapp,
     Channel.approval,
-    Channel.session,
   ]),
   data: z.unknown(),
 })
@@ -152,9 +134,6 @@ export const parseDappResponse = parseWith<DappResponse>(dappResponseSchema)
 export const parsePendingDappRequest = parseWith<PendingDappRequest>(
   pendingDappRequestSchema
 )
-export const parseSessionMessage =
-  parseWith<SessionMessage>(sessionMessageSchema)
-export const parseSessionReply = parseWith<SessionReply>(sessionReplySchema)
 export const parseApprovalMessage = parseWith<ApprovalMessage>(
   approvalMessageSchema
 )

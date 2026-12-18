@@ -14,7 +14,11 @@ describe('assertUnlocked', () => {
   })
 
   it('resolves while the stash holds a key', async () => {
-    vi.spyOn(session, 'get').mockResolvedValue([1, 2, 3])
+    vi.spyOn(session, 'get').mockResolvedValue(
+      await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+        'decrypt',
+      ])
+    )
     await expect(assertUnlocked()).resolves.toBeUndefined()
   })
 })

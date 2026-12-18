@@ -10,6 +10,7 @@ import { mockAgentAdapter } from '@/shared/api/instances/mockAgentAdapter'
 import { buildLoginMessage } from '@/shared/api/queries/auth'
 import { ApiRoutes } from '@/shared/api/routes'
 import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
+import { SESSION_LOCKED } from '@/shared/lib/session/events'
 import { createFakeKeys, TEST_ADDRESSES } from '@/test-utils/fakes'
 
 import { AgentProvider } from './AgentProvider'
@@ -150,6 +151,19 @@ describe('AgentProvider', () => {
 
     act(() => result.current.logout())
 
+    expect(result.current.session).toBeNull()
+    expect(result.current.history).toEqual([])
+    expect(getAgentToken()).toBeNull()
+  })
+
+  it('clears the token and conversation on a local vault lock', async () => {
+    mockBackend()
+    const { result } = renderHook(() => useAgent(), { wrapper })
+    await act(() => result.current.ensureLogin())
+    expect(getAgentToken()).toBe('token-1')
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_LOCKED))
+    })
     expect(result.current.session).toBeNull()
     expect(result.current.history).toEqual([])
     expect(getAgentToken()).toBeNull()

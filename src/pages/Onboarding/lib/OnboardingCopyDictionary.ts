@@ -20,10 +20,10 @@ export const OnboardingCopyDictionary = {
   phraseLabel: 'Recovery phrase',
   phraseInvalid: 'Recovery phrase is not valid',
   passwordTitle: 'Set a password',
-  passwordSubtitle: 'The password unlocks Waillet on this device.',
+  passwordSubtitle:
+    'Use 12+ characters with three character types or a 16+ character passphrase.',
   passwordLabel: 'Password',
   confirmLabel: 'Confirm password',
-  passwordTooShort: 'Use at least 8 characters',
   passwordMismatch: 'Passwords do not match',
   createWallet: 'Create wallet',
   createFailed: 'Could not create the wallet. Try again.',

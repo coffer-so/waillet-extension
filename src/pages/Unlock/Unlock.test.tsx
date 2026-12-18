@@ -34,7 +34,7 @@ vi.mock('@/shared/lib/vault/crypto', async (importOriginal) => {
       if (password !== 'correct-password') {
         throw new original.WrongPasswordError()
       }
-      return { mnemonic: 'unused', keyBytes: new Uint8Array([7, 8, 9]) }
+      return { mnemonic: 'unused', key: [7, 8, 9] }
     }),
   }
 })

@@ -2,17 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { Channel } from '@/shared/lib/messaging/protocol'
-
-const stash = vi.hoisted(() => ({
-  handle: vi.fn(() => ({ key: null })),
-  sweep: vi.fn(),
-}))
-
-vi.mock('./lib/sessionStash', () => ({
-  createSessionStash: () => stash,
-}))
-
 const { default: background } = await import('./index')
 
 const extensionPage = () => ({
@@ -22,8 +11,6 @@ const extensionPage = () => ({
 
 describe('background entrypoint', () => {
   beforeEach(() => {
-    stash.handle.mockClear()
-    stash.sweep.mockClear()
     vi.spyOn(fakeBrowser.storage.local, 'setAccessLevel').mockResolvedValue()
     vi.spyOn(fakeBrowser.sidePanel, 'setPanelBehavior').mockResolvedValue()
     vi.spyOn(
@@ -56,25 +43,29 @@ describe('background entrypoint', () => {
     )
   })
 
-  it('answers session messages from extension pages only', async () => {
+  it('never sends or accepts keys through runtime messages, even from extension pages', async () => {
     background.main()
-    const message = { channel: Channel.session, data: { op: 'get' } }
-
-    const [fromPage] = await fakeBrowser.runtime.onMessage.trigger(
-      message,
-      { id: browser.runtime.id, url: 'https://dapp.example/' },
-      () => {}
-    )
-    expect(fromPage).toBeUndefined()
-    expect(stash.handle).not.toHaveBeenCalled()
-
-    const [fromPanel] = await fakeBrowser.runtime.onMessage.trigger(
-      message,
-      extensionPage(),
-      () => {}
-    )
-    expect(fromPanel).toEqual({ key: null })
-    expect(stash.handle).toHaveBeenCalledWith({ op: 'get' })
+    for (const url of [
+      'https://dapp.example/',
+      ...['sidepanel', 'popup', 'other'].map(
+        (p) => browser.runtime.getURL('/') + p + '.html'
+      ),
+    ]) {
+      for (const data of [
+        { op: 'get' },
+        { op: 'set', key: [1, 2, 3] },
+        { op: 'touch' },
+        { op: 'clear' },
+      ]) {
+        expect(
+          await fakeBrowser.runtime.onMessage.trigger(
+            { channel: 'waillet:session', data },
+            { ...extensionPage(), url },
+            () => {}
+          )
+        ).toEqual([undefined])
+      }
+    }
   })
 
   it('ignores messages without a known envelope', async () => {
@@ -85,19 +76,5 @@ describe('background entrypoint', () => {
       () => {}
     )
     expect(results).toEqual([undefined])
-  })
-
-  it('sweeps the session stash on the lock alarm', async () => {
-    background.main()
-    expect(await browser.alarms.get('waillet-lock')).toMatchObject({
-      periodInMinutes: 0.5,
-    })
-    await fakeBrowser.alarms.onAlarm.trigger({
-      name: 'waillet-lock',
-      scheduledTime: Date.now(),
-      periodInMinutes: 0.5,
-      persistAcrossSessions: false,
-    })
-    expect(stash.sweep).toHaveBeenCalledTimes(1)
   })
 })

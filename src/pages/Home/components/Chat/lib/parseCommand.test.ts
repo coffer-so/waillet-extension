@@ -70,4 +70,52 @@ describe('parseCommand', () => {
   ] as const)('returns null for %s (%s)', (message, family) => {
     expect(parseCommand(message, family)).toBeNull()
   })
+  it.each([
+    'swap 0.1 SOL to USDC on Coffer',
+    'обменяй 0,1 SOL на USDC на Coffer',
+    'свапни 0.1 SOL на USDC через кофер',
+    'Coffer swap 0.1 SOL to USDC',
+    '  ОБМЕНЯЙ  0,1 sol на usdc на КОФЕР ',
+  ])('parses natural-language Coffer swap %s', (message) => {
+    expect(parseCommand(message, 'coffer')).toEqual({
+      family: 'coffer',
+      op: 'swap',
+      amount: '0.1',
+      tokenIn: 'SOL',
+      tokenOut: 'USDC',
+      slippageBps: 50,
+    })
+  })
+
+  it('parses the reverse natural-language swap', () => {
+    expect(parseCommand('swap 2,5 USDC to SOL via coffer', 'coffer')).toEqual({
+      family: 'coffer',
+      op: 'swap',
+      amount: '2.5',
+      tokenIn: 'USDC',
+      tokenOut: 'SOL',
+      slippageBps: 50,
+    })
+  })
+
+  it.each([
+    'swap 0.1 SOL to USDC',
+    'swap 0.1 SOL to USDC on Jupiter',
+    'please swap 0.1 SOL to USDC on Coffer',
+    'swap 0.1 SOL to USDC on Coffer now',
+    'swap 0 SOL to USDC on Coffer',
+    'swap 0,1,2 SOL to USDC on Coffer',
+    'swap all SOL to USDC on Coffer',
+    'обменяй 0,1 SOL в USDC на Coffer',
+    'coffer swap 0,1 SOL to USDC',
+    'swap 0.1 SOL to USDC on Coffer.',
+  ])('rejects partial Coffer swap %s', (message) => {
+    expect(parseCommand(message, 'coffer')).toBeNull()
+  })
+
+  it('does not parse natural-language swap outside Coffer chat', () => {
+    expect(
+      parseCommand('swap 0.1 SOL to USDC on Coffer', 'avalanche')
+    ).toBeNull()
+  })
 })

@@ -10,7 +10,6 @@ import { Input } from '@/shared/ui/Input'
 import { InputField } from '@/shared/ui/InputField'
 import { Modal } from '@/shared/ui/Modal'
 import { Skeleton } from '@/shared/ui/Skeleton'
-import { TokenIcon } from '@/shared/ui/TokenIcon'
 import { formatRawAmount } from '@/shared/utils/amount'
 import { formatTokenAmount } from '@/shared/utils/format'
 
@@ -171,7 +170,6 @@ export const SendModal = (props: Props) => {
               onClick={() => selectToken(item.id)}
               type="button"
             >
-              <TokenIcon size={20} symbol={item.symbol} token={item} />
               {item.symbol}
             </button>
           )

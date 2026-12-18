@@ -51,7 +51,7 @@ const deriveVaultKey = async (
       { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
       baseKey,
       { name: 'AES-GCM', length: 256 },
-      true,
+      false,
       ['encrypt', 'decrypt']
     )
   } finally {
@@ -104,7 +104,7 @@ export const lockVault = async (
 export const unlockVault = async (
   vault: LockedVault,
   password: string
-): Promise<{ mnemonic: string; keyBytes: Uint8Array }> => {
+): Promise<{ mnemonic: string; key: CryptoKey }> => {
   const key = await deriveVaultKey(
     password,
     fromBase64(vault.salt),
@@ -116,21 +116,7 @@ export const unlockVault = async (
   } catch {
     throw new WrongPasswordError()
   }
-  const keyBytes = new Uint8Array(await subtle().exportKey('raw', key))
-  return { mnemonic, keyBytes }
+  return { mnemonic, key }
 }
 
-export const decryptWithKey = async (
-  vault: LockedVault,
-  keyBytes: Uint8Array
-): Promise<string> => {
-  const raw = Uint8Array.from(keyBytes)
-  try {
-    const key = await subtle().importKey('raw', raw, 'AES-GCM', false, [
-      'decrypt',
-    ])
-    return await decrypt(vault, key)
-  } finally {
-    raw.fill(0)
-  }
-}
+export const decryptWithKey = decrypt

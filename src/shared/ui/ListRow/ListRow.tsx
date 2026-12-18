@@ -5,7 +5,6 @@ import cn from 'classnames'
 import s from './ListRow.module.scss'
 
 type Props = {
-  avatar: ReactNode
   title: ReactNode
   subtitle?: ReactNode
   badge?: ReactNode
@@ -18,7 +17,6 @@ type Props = {
 
 export const ListRow = (props: Props) => {
   const {
-    avatar,
     title,
     subtitle,
     badge,
@@ -31,7 +29,6 @@ export const ListRow = (props: Props) => {
 
   const content = (
     <>
-      <span className={s.avatar}>{avatar}</span>
       <span className={s.text}>
         <span className={s.titleLine}>
           <span className={s.title}>{title}</span>

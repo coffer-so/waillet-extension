@@ -53,6 +53,8 @@ export const useExecute = () => {
         await handlers.beforeSign?.()
         result = await withKeys(async (keys) => {
           await assertUnlocked()
+          // A proposal can expire or be discarded while keys are loading.
+          if (request.source.type === 'agent') await handlers.beforeSign?.()
           return adapter.execute(request, keys)
         })
       } catch (error) {

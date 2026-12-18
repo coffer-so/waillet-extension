@@ -11,6 +11,7 @@ import {
   login,
 } from '@/shared/api/queries/auth'
 import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
+import { SESSION_LOCKED } from '@/shared/lib/session/events'
 import { withKeys } from '@/shared/lib/session/withKeys'
 import type { WalletAddresses } from '@/shared/types/chain'
 
@@ -128,7 +129,11 @@ export const AgentProvider = (props: Props) => {
       if (StorageKeys.addresses in changes) logout()
     }
     browser.storage.local.onChanged.addListener(onChanged)
-    return () => browser.storage.local.onChanged.removeListener(onChanged)
+    window.addEventListener(SESSION_LOCKED, logout)
+    return () => {
+      browser.storage.local.onChanged.removeListener(onChanged)
+      window.removeEventListener(SESSION_LOCKED, logout)
+    }
   }, [logout])
 
   const value = useMemo<AgentContextValue>(

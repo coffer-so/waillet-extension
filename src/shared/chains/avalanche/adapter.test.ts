@@ -150,7 +150,11 @@ beforeEach(() => {
   state.nonce = 7
   state.baseFee = 25n * gwei
   state.chainId = '0xa86a'
-  vi.spyOn(session, 'get').mockImplementation(async () => [1, 2, 3])
+  vi.spyOn(session, 'get').mockImplementation(async () =>
+    crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+      'decrypt',
+    ])
+  )
   signers.transaction.mockClear()
   signers.personal.mockClear()
   signers.typed.mockClear()

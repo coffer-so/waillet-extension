@@ -2,7 +2,6 @@ import closeSvg from '@/shared/assets/icons/actions/close.svg?raw'
 import { ChainDictionary } from '@/shared/config/chains'
 import { Icon } from '@/shared/ui/Icon'
 import { ListRow } from '@/shared/ui/ListRow'
-import { TokenIcon } from '@/shared/ui/TokenIcon'
 import { shortenAddress } from '@/shared/utils/format'
 
 import { SettingsSection } from '../SettingsSection'
@@ -15,14 +14,6 @@ const ConnectedSitesCopyDictionary = {
   empty: 'No connected sites',
   revoke: 'Revoke',
 } as const satisfies Record<string, string>
-
-const siteInitial = (origin: string) => {
-  try {
-    return new URL(origin).hostname
-  } catch {
-    return origin
-  }
-}
 
 export const ConnectedSites = () => {
   const { data, loading, revoke } = useGrants()
@@ -42,7 +33,6 @@ export const ConnectedSites = () => {
                   icon: <Icon svg={closeSvg} />,
                   onClick: () => void revoke(grant),
                 }}
-                avatar={<TokenIcon symbol={siteInitial(grant.origin)} />}
                 subtitle={`${ChainDictionary[grant.chain].label} · ${shortenAddress(grant.address)}`}
                 title={grant.origin}
               />

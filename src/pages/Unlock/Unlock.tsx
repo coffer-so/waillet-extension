@@ -6,6 +6,7 @@ import { useSession } from '@/providers/SessionProvider'
 import logoSvg from '@/shared/assets/icons/brand/logo.svg?raw'
 import { AppRoutes } from '@/shared/constants/routes'
 import { WrongPasswordError } from '@/shared/lib/vault/crypto'
+import { UnlockCooldownError } from '@/shared/lib/vault/unlock'
 import { Button } from '@/shared/ui/Button'
 import { Icon } from '@/shared/ui/Icon'
 import { InputField } from '@/shared/ui/InputField'
@@ -32,7 +33,9 @@ export const Unlock = () => {
     try {
       await unlock(password)
     } catch (error) {
-      if (error instanceof WrongPasswordError) {
+      if (error instanceof UnlockCooldownError) {
+        setError('root', { message: error.message })
+      } else if (error instanceof WrongPasswordError) {
         setError(
           'password',
           { message: UnlockCopyDictionary.wrongPassword },

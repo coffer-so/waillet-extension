@@ -56,6 +56,11 @@ const isAuthRoute = (url: string | undefined) =>
 export const agentApi = axios.create({
   baseURL: Env.agentApiUrl,
   adapter: 'fetch',
+  fetchOptions: {
+    redirect: 'error',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+  },
   headers: { 'Content-Type': 'application/json' },
 })
 

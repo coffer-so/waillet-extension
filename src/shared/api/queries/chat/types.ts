@@ -1,6 +1,7 @@
 import type { ChainId, EvmAddress } from '@/shared/types/chain'
 
 export type ChatMessageParams = {
+  signal?: AbortSignal
   session: string
   message: string
   chain: ChainId
@@ -9,6 +10,7 @@ export type ChatMessageParams = {
 }
 
 export type SendChatParams = {
+  signal?: AbortSignal
   message: string
   chain: ChainId
   account: string

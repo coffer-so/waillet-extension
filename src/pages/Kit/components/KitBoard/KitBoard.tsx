@@ -18,7 +18,6 @@ import { Spinner } from '@/shared/ui/Spinner'
 import { SummaryList } from '@/shared/ui/SummaryList'
 import { Switch } from '@/shared/ui/Switch'
 import { Tabs } from '@/shared/ui/Tabs'
-import { TokenIcon } from '@/shared/ui/TokenIcon'
 import { formatSignedDelta, formatTokenAmount } from '@/shared/utils/format'
 
 import s from './KitBoard.module.scss'
@@ -134,7 +133,6 @@ export const KitBoard = (props: Props) => {
             icon: <Icon svg={plusSvg} />,
             onClick: () => undefined,
           }}
-          avatar={<TokenIcon symbol="SOL" />}
           badge={<Badge>RWA</Badge>}
           onClick={() => undefined}
           primaryValue={formatTokenAmount(12_500000000n, 9)}
@@ -143,12 +141,6 @@ export const KitBoard = (props: Props) => {
           title="$SOL"
         />
         <ListRow
-          avatar={
-            <TokenIcon
-              imageUrl="https://invalid.example/usdc.png"
-              symbol="USDC"
-            />
-          }
           primaryValue={formatTokenAmount(1234567_891234n, 6)}
           secondaryValue="$1,234,567.89"
           subtitle="USD Coin"

@@ -23,12 +23,11 @@ const avalancheTokens: Pick<TokenRef, 'chain' | 'id'>[] = [
   { chain: 'avalanche', id: '0x0000000000000000000000000000000000000001' },
 ]
 
-const jupiterBody = {
-  [SolanaMints.wSOL]: { usdPrice: 150, priceChange24h: 2.5 },
-  [SolanaMints.USDC]: { usdPrice: 1, priceChange24h: 0.01 },
+const quotes = {
+  SOL: { usd: 150, change24h: 2.5 },
+  USDC: { usd: 1, change24h: 0.01 },
+  AVAX: { usd: 20, change24h: -3 },
 }
-
-const coingeckoBody = { 'avalanche-2': { usd: 20, usd_24h_change: -3 } }
 
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -62,18 +61,20 @@ describe('usePricesQuery', () => {
     vi.unstubAllGlobals()
   })
 
-  it('prices Solana tokens through Jupiter with SOL as the wrapped mint', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(jupiterBody))
+  it('never sends the watched token list or credentials', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(quotes))
     const { result } = renderPrices(solanaTokens)
 
     await waitFor(() => expect(result.current.data).not.toBeNull())
 
     expect(fetchMock).toHaveBeenCalledOnce()
     const url = new URL(urlOf(fetchMock.mock.calls[0]![0]))
-    expect(url.origin + url.pathname).toBe('https://lite-api.jup.ag/price/v3')
-    expect(url.searchParams.get('ids')?.split(',').sort()).toEqual(
-      [SolanaMints.USDC, SolanaMints.wSOL].sort()
-    )
+    expect(url.href).toBe('https://waillet-be.coffer.so/v1/prices')
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    })
     expect(result.current.data).toEqual({
       [priceKey({ chain: 'solana', id: 'native' })]: {
         usd: 150,
@@ -86,23 +87,14 @@ describe('usePricesQuery', () => {
     })
   })
 
-  it('prices AVAX and WAVAX from CoinGecko and Avalanche USDC from Jupiter', async () => {
-    fetchMock.mockImplementation(async (input) =>
-      urlOf(input).includes('coingecko')
-        ? jsonResponse(coingeckoBody)
-        : jsonResponse(jupiterBody)
-    )
+  it('uses the same fixed feed on Avalanche', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(quotes))
     const { result } = renderPrices(avalancheTokens)
-
     await waitFor(() => expect(result.current.data).not.toBeNull())
-
-    const urls = fetchMock.mock.calls.map(([input]) => new URL(urlOf(input)))
-    const jupiter = urls.find((url) => url.hostname === 'lite-api.jup.ag')
-    const coingecko = urls.find((url) => url.hostname === 'api.coingecko.com')
-    expect(jupiter?.searchParams.get('ids')).toBe(SolanaMints.USDC)
-    expect(coingecko?.searchParams.get('ids')).toBe('avalanche-2')
-    expect(coingecko?.searchParams.get('include_24hr_change')).toBe('true')
-
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(urlOf(fetchMock.mock.calls[0]![0])).toBe(
+      'https://waillet-be.coffer.so/v1/prices'
+    )
     const data = result.current.data ?? {}
     expect(data[priceKey({ chain: 'avalanche', id: 'native' })]).toEqual({
       usd: 20,
@@ -118,9 +110,7 @@ describe('usePricesQuery', () => {
   })
 
   it('leaves a token without a price out of the map', async () => {
-    fetchMock.mockResolvedValue(
-      jsonResponse({ [SolanaMints.wSOL]: { usdPrice: 150, priceChange24h: 1 } })
-    )
+    fetchMock.mockResolvedValue(jsonResponse({ SOL: quotes.SOL }))
     const { result } = renderPrices(solanaTokens)
 
     await waitFor(() => expect(result.current.data).not.toBeNull())
@@ -129,12 +119,8 @@ describe('usePricesQuery', () => {
     ).toBeUndefined()
   })
 
-  it('keeps Jupiter prices when CoinGecko fails', async () => {
-    fetchMock.mockImplementation(async (input) =>
-      urlOf(input).includes('coingecko')
-        ? jsonResponse({}, 429)
-        : jsonResponse(jupiterBody)
-    )
+  it('keeps valid quotes on partial responses', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ SOL: quotes.SOL }))
     const { result } = renderPrices([...solanaTokens, ...avalancheTokens])
 
     await waitFor(() => expect(result.current.data).not.toBeNull())
@@ -144,6 +130,12 @@ describe('usePricesQuery', () => {
       change24h: 2.5,
     })
     expect(data[priceKey({ chain: 'avalanche', id: 'native' })]).toBeUndefined()
+  })
+
+  it('does not request unrecognised tokens', () => {
+    const { result } = renderPrices([{ chain: 'solana', id: 'unlisted' }])
+    expect(result.current.loading).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('reports an error when a price request fails', async () => {
@@ -160,7 +152,7 @@ describe('usePricesQuery', () => {
     expect(idle.result.current.loading).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
 
-    fetchMock.mockResolvedValue(jsonResponse(jupiterBody))
+    fetchMock.mockResolvedValue(jsonResponse(quotes))
     const { result, client } = renderPrices(solanaTokens)
     await waitFor(() => expect(result.current.data).not.toBeNull())
     const [query] = client.getQueryCache().getAll()

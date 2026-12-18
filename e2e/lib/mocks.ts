@@ -1,6 +1,10 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import bs58 from 'bs58'
 
+import transfer from '../../src/shared/lib/walletUi/fixtures/solana-send.json' with { type: 'json' }
+import solanaWelcome from '../../src/shared/lib/walletUi/fixtures/wallet-open.json' with { type: 'json' }
+import avalancheWelcome from '../../src/shared/lib/walletUi/fixtures/wallet-open-unavailable.json' with { type: 'json' }
+
 export const OWNER = 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk'
 export const RECIPIENT = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 const SYSTEM_PROGRAM = '11111111111111111111111111111111'
@@ -158,34 +162,58 @@ const answerAgent = async (route: Route) => {
     return json(route, { token: 'e2e-token', session: SESSION, history: [] })
   if (url.pathname === '/v1/reset') return json(route, { session: SESSION })
   if (url.pathname === '/v1/chat') {
-    const body = route.request().postDataJSON() as { message: string }
-    if (body.message.toLowerCase().startsWith('send')) {
+    const body = route.request().postDataJSON() as {
+      event?: string
+      message?: string
+      session: string
+      uiVersion: number
+      storageVersion?: number
+      chain: string
+      evm_address?: string
+    }
+    if (body.uiVersion !== 1 || body.session !== SESSION)
+      return json(route, { error: 400 }, 400)
+    const issuedAt = Math.floor(Date.now() / 1000)
+    if (body.event === 'wallet_open' && body.storageVersion === 1) {
+      const isEvm = body.chain === 'avalanche'
+      const welcome = isEvm ? avalancheWelcome : solanaWelcome
       return json(route, {
+        ...welcome,
         session: SESSION,
-        answer: 'Review the mainnet transfer before signing.',
-        action: null,
-        plan: {
-          id: '0b6a1f9e-5d2c-4b7a-8e3f-1a2b3c4d5e6f',
-          network: 'mainnet',
-          sender: OWNER,
-          recipient: RECIPIENT,
-          amount: String(AMOUNT),
-          decimals: 9,
-          mint: null,
-          source: null,
-          destination: null,
-          fee: '5000',
-          message: transferMessage(),
-          lastValidBlockHeight: 200,
+        ui: {
+          ...welcome.ui,
+          issuedAt,
+          account: isEvm ? body.evm_address : OWNER,
         },
       })
     }
-    return json(route, {
-      session: SESSION,
-      answer: `You said: ${body.message}`,
-      plan: null,
-      action: null,
-    })
+    if (
+      body.chain === 'solana' &&
+      body.message === 'send 0.1 SOL to ' + RECIPIENT
+    ) {
+      return json(route, {
+        ...transfer,
+        session: SESSION,
+        plan: {
+          ...transfer.plan,
+          sender: OWNER,
+          recipient: RECIPIENT,
+          amount: String(AMOUNT),
+          message: transferMessage(),
+          lastValidBlockHeight: 200,
+        },
+        ui: {
+          ...transfer.ui,
+          issuedAt,
+          account: OWNER,
+          blocks: transfer.ui.blocks.map((block) =>
+            block.type === 'transaction'
+              ? { ...block, expiresAt: issuedAt + 45 }
+              : block
+          ),
+        },
+      })
+    }
   }
   return json(route, { error: 404 }, 404)
 }
@@ -197,4 +225,4 @@ export const blockAvalancheRpc = (target: BrowserContext) =>
   target.route('https://api.avax.network/**', (route) => route.abort())
 
 export const mockAgentApi = (target: BrowserContext) =>
-  target.route('http://127.0.0.1:8787/**', answerAgent)
+  target.route('https://waillet-be.coffer.so/**', answerAgent)

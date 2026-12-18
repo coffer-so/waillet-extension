@@ -1,7 +1,14 @@
 import type { ReactNode } from 'react'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ReviewCopyDictionary } from '@/features/ActionReview/constants'
@@ -29,7 +36,15 @@ import { createFakeAdapter, fakeKeys, TEST_ADDRESSES } from '@/test-utils/fakes'
 
 import { Chat } from './Chat'
 import { ChatCopyDictionary } from './constants'
+import {
+  createProposalQueue,
+  ProposalExpiredError,
+} from './lib/createProposalQueue'
+import type { ProposalHandlers } from './lib/createProposalQueue'
 
+vi.mock('./hooks/useWalletWelcome', () => ({
+  useWalletWelcome: () => ({ phase: 'idle' }),
+}))
 vi.mock('@/shared/chains', () => ({ getChainAdapter: vi.fn() }))
 vi.mock('@/shared/chains/solana/transferPlan', () => ({
   verifyTransferPlan: vi.fn(),
@@ -175,10 +190,10 @@ const setup = (
       </QueryClientProvider>
     )
   }
-  render(<Chat />, { wrapper: Wrapper })
+  const view = render(<Chat />, { wrapper: Wrapper })
   const switchChain = (next: ChainId) =>
     act(() => listeners.forEach((listener) => listener(next)))
-  return { send, review, buildAction, agent, session, switchChain }
+  return { send, review, buildAction, agent, session, switchChain, view }
 }
 
 const ask = async (message: string) => {
@@ -345,6 +360,94 @@ describe('Chat', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(review.avalanche).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps the draft when the other extension view owns the chat lock', async () => {
+    const { send } = setup()
+    const lock = vi
+      .spyOn(navigator.locks, 'request')
+      .mockImplementationOnce(async (_name, options, run) => {
+        if (typeof options !== 'function') await run?.(null)
+      })
+    try {
+      await ask('second view')
+      await screen.findByText('A reply is in progress in another window.')
+      expect(
+        screen.getByPlaceholderText(ChatCopyDictionary.placeholder)
+      ).toHaveValue('second view')
+      expect(send).not.toHaveBeenCalled()
+    } finally {
+      lock.mockRestore()
+    }
+  })
+
+  it('prevents stale approvals and late proposal builders after discard', async () => {
+    const present =
+      vi.fn<(_request: SignRequest, handlers: ProposalHandlers) => void>()
+    const close = vi.fn()
+    const queue = createProposalQueue({ present, close, notify: vi.fn() })
+    const generation = queue.begin()
+    queue.enqueue([approveRequest, supplyRequest], generation)
+    const approval = present.mock.calls[0]![1]
+    await approval.beforeSign()
+    queue.discard()
+    await expect(approval.beforeSign()).rejects.toBeInstanceOf(
+      ProposalExpiredError
+    )
+    queue.enqueue([supplyRequest], generation)
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(present).toHaveBeenCalledTimes(1)
+  })
+
+  it('admits only one submit in the same tick and preserves the next draft', async () => {
+    const { send } = setup()
+    const pending = Promise.withResolvers<ChatReply>()
+    send.mockReturnValue(pending.promise)
+    const input = screen.getByPlaceholderText(ChatCopyDictionary.placeholder)
+    await userEvent.type(input, 'first')
+    const form = input.closest('form')!
+    await act(async () => {
+      fireEvent.submit(form)
+      fireEvent.submit(form)
+    })
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    await userEvent.type(input, 'next')
+    await act(async () => {
+      fireEvent.submit(form)
+    })
+    expect(input).toHaveValue('next')
+    expect(send).toHaveBeenCalledTimes(1)
+    await act(async () => pending.resolve(reply()))
+    await screen.findByText('Done thinking')
+    await userEvent.click(
+      screen.getByRole('button', { name: ChatCopyDictionary.send })
+    )
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  })
+
+  it.each(['chain', 'account', 'restart', 'unmount'])(
+    'aborts streamed turns on %s',
+    async (mode) => {
+      const { send, switchChain, session, agent, view, review } = setup()
+      send.mockResolvedValue(
+        reply({ answer: 'old answer ' + 'extra words '.repeat(60), plan })
+      )
+      await ask('old request')
+      await screen.findByText(/old answer/)
+      const signal = send.mock.calls[0]?.[0].signal
+      if (mode === 'chain') switchChain('avalanche')
+      else if (mode === 'unmount') view.unmount()
+      else {
+        if (mode === 'account')
+          session.addresses = { ...TEST_ADDRESSES, solana: 'new-account' }
+        else agent.session = 'chat-2'
+        view.rerender(<Chat />)
+      }
+      expect(signal?.aborted).toBe(true)
+      expect(screen.queryByText(/old answer/)).not.toBeInTheDocument()
+      expect(verifyTransferPlan).not.toHaveBeenCalled()
+      expect(review.solana).not.toHaveBeenCalled()
+    }
+  )
 
   it('drops proposals that arrive after a chain change', async () => {
     let answer: (value: ChatReply) => void = () => {}

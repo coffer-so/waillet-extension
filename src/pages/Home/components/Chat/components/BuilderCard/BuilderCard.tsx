@@ -3,6 +3,7 @@ import { Button } from '@/shared/ui/Button'
 
 import type { BuilderCardData, BuilderStatus } from '../../constants'
 import { useChatActions } from '../../context'
+import { externalBuilder } from '../../lib/externalBuilder'
 import { BlockCard } from '../BlockCard'
 import type { BlockBadge } from '../BlockCard'
 import { BlockNote } from '../BlockNote'
@@ -11,7 +12,6 @@ type Props = BuilderCardData
 
 const BuilderCopyDictionary = {
   open: 'Open form',
-  unavailable: 'Not available in Waillet yet',
   hint: 'Fill in and check the details in the wallet form before signing.',
 } as const satisfies Record<string, string>
 
@@ -41,7 +41,32 @@ export const BuilderCard = (props: Props) => {
   const { cardId, family, operation, status } = props
   const { openBuilder } = useChatActions()
 
+  const external = externalBuilder(family, operation)
+  if (status === 'unavailable') return null
+  if (external && props.chain !== 'solana') return null
+  if (
+    !external &&
+    family !== 'send' &&
+    !(family === 'coffer' && operation === 'swap')
+  )
+    return null
+
   const renderControl = () => {
+    if (status === 'available' && external)
+      return (
+        <Button
+          as="a"
+          fullWidth
+          href={external.href}
+          referrerPolicy="no-referrer"
+          rel="noopener noreferrer"
+          size="sm"
+          target="_blank"
+          variant="secondary"
+        >
+          {external.label}
+        </Button>
+      )
     if (status === 'available')
       return (
         <Button
@@ -51,12 +76,6 @@ export const BuilderCard = (props: Props) => {
           variant="secondary"
         >
           {BuilderCopyDictionary.open}
-        </Button>
-      )
-    if (status === 'unavailable')
-      return (
-        <Button disabled fullWidth size="sm" variant="secondary">
-          {BuilderCopyDictionary.unavailable}
         </Button>
       )
     return null
@@ -70,7 +89,7 @@ export const BuilderCard = (props: Props) => {
       title={builderTitle(family, operation)}
     >
       {status === 'available' && (
-        <BlockNote>{BuilderCopyDictionary.hint}</BlockNote>
+        <BlockNote>{external?.hint ?? BuilderCopyDictionary.hint}</BlockNote>
       )}
     </BlockCard>
   )

@@ -15,9 +15,10 @@ const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
 describe('vault crypto', () => {
   it('round-trips the mnemonic with the right password', async () => {
     const vault = await lockVault(TEST_MNEMONIC, 'pw')
-    const { mnemonic, keyBytes } = await unlockVault(vault, 'pw')
+    const { mnemonic, key } = await unlockVault(vault, 'pw')
     expect(mnemonic).toBe(TEST_MNEMONIC)
-    expect(keyBytes).toHaveLength(32)
+    expect(key.extractable).toBe(false)
+    await expect(crypto.subtle.exportKey('raw', key)).rejects.toThrow()
   })
 
   it('rejects a wrong password with WrongPasswordError', async () => {
@@ -52,24 +53,33 @@ describe('vault crypto', () => {
     expect(vault.kdf).toBe('pbkdf2-sha256')
   })
 
-  it('decrypts with the exported key bytes', async () => {
+  it('decrypts with a non-extractable handle', async () => {
     const vault = await lockVault(TEST_MNEMONIC, 'pw')
-    const { keyBytes } = await unlockVault(vault, 'pw')
-    await expect(decryptWithKey(vault, keyBytes)).resolves.toBe(TEST_MNEMONIC)
+    const { key } = await unlockVault(vault, 'pw')
+    await expect(decryptWithKey(vault, key)).resolves.toBe(TEST_MNEMONIC)
   })
 
   it('rejects decryption with a wrong key', async () => {
     const vault = await lockVault(TEST_MNEMONIC, 'pw')
-    await expect(decryptWithKey(vault, new Uint8Array(32))).rejects.toThrow()
+    await expect(
+      decryptWithKey(
+        vault,
+        await crypto.subtle.generateKey(
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['decrypt']
+        )
+      )
+    ).rejects.toThrow()
   })
 
   it('rejects decryption of tampered data with the right key', async () => {
     const vault = await lockVault(TEST_MNEMONIC, 'pw')
-    const { keyBytes } = await unlockVault(vault, 'pw')
+    const { key } = await unlockVault(vault, 'pw')
     const iv = fromBase64(vault.iv)
     iv[0] = (iv[0] ?? 0) ^ 1
     await expect(
-      decryptWithKey({ ...vault, iv: toBase64(iv) }, keyBytes)
+      decryptWithKey({ ...vault, iv: toBase64(iv) }, key)
     ).rejects.toThrow()
   })
 })

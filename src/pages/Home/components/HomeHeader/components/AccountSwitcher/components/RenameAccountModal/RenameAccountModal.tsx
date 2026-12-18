@@ -13,6 +13,7 @@ import {
 import s from './RenameAccountModal.module.scss'
 
 type Props = {
+  account: string
   name: string
   onClose: () => void
 }
@@ -32,7 +33,7 @@ export const RenameAccountModal = (props: Props) => {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setSaving(true)
-    await saveAccountName(value).catch(() => undefined)
+    await saveAccountName(props.account, value).catch(() => undefined)
     onClose()
   }
 

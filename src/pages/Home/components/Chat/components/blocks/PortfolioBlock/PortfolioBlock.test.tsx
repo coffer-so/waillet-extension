@@ -9,10 +9,6 @@ import unavailable from '@/shared/lib/walletUi/fixtures/unavailable.json'
 
 import { PortfolioBlock } from './PortfolioBlock'
 
-vi.mock('@/shared/api/queries/tokens/hooks', () => ({
-  useTokenIconQuery: () => ({ data: null }),
-}))
-
 const portfolioOf = (fixture: unknown) => {
   const reply = walletUiReplySchema.parse(fixture)
   const block = reply.ui.blocks.find(
@@ -60,7 +56,7 @@ describe('PortfolioBlock', () => {
     if (!first) throw new Error('no token')
     const tokens = Array.from({ length: 8 }, () => first)
     render(<PortfolioBlock block={{ ...block, tokens }} chain={chain} />)
-    expect(screen.getAllByText('SOL')).toHaveLength(6)
+    expect(screen.getAllByText('SOL')).toHaveLength(3)
     await userEvent.click(screen.getByRole('button', { name: 'Show all (8)' }))
     expect(screen.getAllByText('SOL')).toHaveLength(8)
   })

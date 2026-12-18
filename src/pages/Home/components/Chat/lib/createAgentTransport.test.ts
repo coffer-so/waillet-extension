@@ -129,7 +129,7 @@ describe('splitIntoChunks', () => {
 })
 
 describe('createAgentTransport', () => {
-  it.skip('streams the answer as ordered word chunks after the request', async () => {
+  it('streams the answer as ordered word chunks after the request', async () => {
     vi.mocked(createChatMessage).mockResolvedValue(reply())
     const { run } = setup()
 
@@ -137,6 +137,8 @@ describe('createAgentTransport', () => {
 
     expect(createChatMessage).toHaveBeenCalledWith({
       session: 'session-1',
+      account: TEST_ADDRESSES.solana,
+      signal: undefined,
       message: 'what is my balance',
       chain: 'solana',
       evm_address: undefined,
@@ -187,6 +189,25 @@ describe('createAgentTransport', () => {
     expect(chunks.findLast((chunk) => chunk.type === 'data-notice')).toEqual(
       proposal
     )
+  })
+
+  it('does not reset a replacement session after an aborted conflict', async () => {
+    const controller = new AbortController()
+    vi.mocked(createChatMessage).mockImplementationOnce(async () => {
+      controller.abort()
+      throw new ChatConflictError()
+    })
+    const { agent } = setup()
+    await expect(
+      sendChatMessage(agent, {
+        message: 'hello',
+        account: TEST_ADDRESSES.solana,
+        chain: 'solana',
+        signal: controller.signal,
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(createReset).not.toHaveBeenCalled()
+    expect(agent.setSession).not.toHaveBeenCalled()
   })
 
   it('resets the session on 409 and shows the conflict copy', async () => {

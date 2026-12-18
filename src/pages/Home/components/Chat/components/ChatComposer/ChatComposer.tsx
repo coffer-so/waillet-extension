@@ -18,7 +18,7 @@ import s from './ChatComposer.module.scss'
 type Props = {
   draft?: ChatDraft | null
   sending: boolean
-  onSend: (message: string) => void
+  onSend: (message: string) => boolean | void
 }
 
 export const ChatComposer = (props: Props) => {
@@ -43,8 +43,7 @@ export const ChatComposer = (props: Props) => {
   }, [draft, setValue])
 
   const onSubmit = (values: MessageValues) => {
-    reset()
-    onSend(values.message)
+    if (!sending && onSend(values.message) !== false) reset()
   }
 
   return (

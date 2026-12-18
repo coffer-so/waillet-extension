@@ -7,6 +7,11 @@ const AMOUNT = '(\\d+(?:\\.\\d+)?)'
 const SYMBOL = '([a-z0-9]+)'
 
 const SWAP = new RegExp(`^coffer swap ${AMOUNT} ${SYMBOL} to ${SYMBOL}$`, 'i')
+// Natural-language Coffer swap; must stay equivalent to backend swap_intent.rs.
+const NL_AMOUNT = '(\\d+(?:[.,]\\d+)?)'
+const NL_SWAP = new RegExp(
+  `^(?:swap|обменяй|свапни) ${NL_AMOUNT} ${SYMBOL} (?:to|на) ${SYMBOL} (?:on|via|through|на|через) (?:coffer|кофер|коффер)$`
+)
 const AAVE = new RegExp(`^aave (supply|withdraw) ${AMOUNT} (usdc)$`, 'i')
 const TRANSFER = new RegExp(
   `^send ${AMOUNT} (avax|usdc) to (0x[0-9a-f]{40})$`,
@@ -19,12 +24,14 @@ const isEvmAddress = (value: string): value is EvmAddress =>
   /^0x[0-9a-f]{40}$/i.test(value)
 
 const parseCoffer = (command: string): ActionIntent | null => {
-  const [, amount, tokenIn, tokenOut] = SWAP.exec(command) ?? []
-  if (!amount || !tokenIn || !tokenOut || !isPositive(amount)) return null
+  const [, rawAmount, tokenIn, tokenOut] =
+    SWAP.exec(command) ?? NL_SWAP.exec(command.toLowerCase()) ?? []
+  if (!rawAmount || !tokenIn || !tokenOut || !isPositive(rawAmount))
+    return null
   return {
     family: 'coffer',
     op: 'swap',
-    amount,
+    amount: rawAmount.replace(',', '.'),
     tokenIn: tokenIn.toUpperCase(),
     tokenOut: tokenOut.toUpperCase(),
     slippageBps: SLIPPAGE_BPS,

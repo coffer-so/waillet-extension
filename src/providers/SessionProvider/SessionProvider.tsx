@@ -5,9 +5,12 @@ import { browser } from 'wxt/browser'
 
 import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
 import { session } from '@/shared/lib/session/client'
+import { SESSION_LOCKED } from '@/shared/lib/session/events'
 import { withKeys } from '@/shared/lib/session/withKeys'
-import { lockVault, unlockVault } from '@/shared/lib/vault/crypto'
+import { lockVault } from '@/shared/lib/vault/crypto'
+import { strongPassword, passwordRule } from '@/shared/lib/vault/password'
 import { clearVault, readVault, writeVault } from '@/shared/lib/vault/store'
+import { unlockStoredVault } from '@/shared/lib/vault/unlock'
 import type { WalletAddresses } from '@/shared/types/chain'
 
 import { SessionContext } from './SessionContext'
@@ -52,7 +55,6 @@ const readSessionState = async (): Promise<SessionState> => {
   const addresses = await readStoredAddresses()
   const key = await session.get()
   if (!key) return { status: 'locked', addresses }
-  key.fill(0)
   return {
     status: 'unlocked',
     addresses: addresses ?? (await deriveAddresses().catch(() => null)),
@@ -60,17 +62,16 @@ const readSessionState = async (): Promise<SessionState> => {
 }
 
 const unlockWithPassword = async (password: string) => {
-  const vault = await readVault()
-  if (!vault) throw new Error('No wallet to unlock')
-  const { keyBytes } = await unlockVault(vault, password)
+  const key = await unlockStoredVault(password)
+  await session.set(key)
   try {
-    await session.set(Array.from(keyBytes))
-  } finally {
-    keyBytes.fill(0)
+    const addresses = await deriveAddresses()
+    await browser.storage.local.set({ [StorageKeys.addresses]: addresses })
+    return addresses
+  } catch (error) {
+    await session.clear()
+    throw error
   }
-  const addresses = await deriveAddresses()
-  await browser.storage.local.set({ [StorageKeys.addresses]: addresses })
-  return addresses
 }
 
 export const SessionProvider = (props: Props) => {
@@ -109,9 +110,11 @@ export const SessionProvider = (props: Props) => {
     const interval = setInterval(() => void refresh(), REFRESH_INTERVAL_MS)
     const onFocus = () => void refresh()
     window.addEventListener('focus', onFocus)
+    window.addEventListener(SESSION_LOCKED, onFocus)
     return () => {
       clearInterval(interval)
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener(SESSION_LOCKED, onFocus)
     }
   }, [refresh])
 
@@ -148,6 +151,7 @@ export const SessionProvider = (props: Props) => {
   const createWallet = useCallback(
     (mnemonic: string, password: string) =>
       run(async () => {
+        if (!strongPassword(password)) throw new Error(passwordRule)
         await writeVault(await lockVault(mnemonic, password))
         const addresses = await unlockWithPassword(password)
         lastTouchRef.current = Date.now()
@@ -171,6 +175,7 @@ export const SessionProvider = (props: Props) => {
         await session.clear()
         await clearVault()
         await browser.storage.local.remove([
+          StorageKeys.vaultUnlockAttempts,
           StorageKeys.grants,
           StorageKeys.addresses,
           StorageKeys.activeChain,

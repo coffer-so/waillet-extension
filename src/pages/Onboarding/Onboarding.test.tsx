@@ -57,7 +57,7 @@ vi.mock('@/shared/lib/vault/crypto', async (importOriginal) => {
     lockVault: vi.fn(async () => vault),
     unlockVault: vi.fn(async () => ({
       mnemonic: 'unused',
-      keyBytes: new Uint8Array([7, 8, 9]),
+      key: [7, 8, 9],
     })),
   }
 })
@@ -181,9 +181,10 @@ describe('Onboarding', () => {
     await user.type(await screen.findByLabelText('Password'), 'short')
     await user.type(screen.getByLabelText('Confirm password'), 'other')
     await user.click(screen.getByRole('button', { name: 'Create wallet' }))
-    expect(
-      await screen.findByText('Use at least 8 characters')
-    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    )
     expect(lockVault).not.toHaveBeenCalled()
   })
 

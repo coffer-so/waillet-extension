@@ -4,7 +4,6 @@ import type { ChainId } from '@/shared/types/chain'
 import { Button } from '@/shared/ui/Button'
 import { ListRow } from '@/shared/ui/ListRow'
 import { Skeleton } from '@/shared/ui/Skeleton'
-import { TokenIcon } from '@/shared/ui/TokenIcon'
 import { formatTokenAmount } from '@/shared/utils/format'
 
 import { formatUsd } from '../../lib/formatUsd'
@@ -86,7 +85,6 @@ export const Balances = (props: Props) => {
           return (
             <li key={balance.id}>
               <ListRow
-                avatar={<TokenIcon symbol={balance.symbol} token={balance} />}
                 primaryValue={formatTokenAmount(balance.raw, balance.decimals)}
                 secondaryValue={usd === null ? undefined : formatUsd(usd)}
                 subtitle={ChainDictionary[balance.chain].label}

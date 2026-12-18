@@ -13,35 +13,64 @@ const readName = (value: unknown) =>
     ? value.trim().slice(0, ACCOUNT_NAME_MAX_LENGTH)
     : DEFAULT_ACCOUNT_NAME
 
-export const saveAccountName = async (name: string) => {
-  const next = name.trim().slice(0, ACCOUNT_NAME_MAX_LENGTH)
-  if (next.length === 0 || next === DEFAULT_ACCOUNT_NAME) {
-    await browser.storage.local.remove(StorageKeys.accountName)
-    return
+// A wallet has one identity across networks. Keep the existing storage key so
+// reset removes all labels. Serialize migration and edits across extension views.
+type Names = Record<string, unknown>
+const key = StorageKeys.accountName
+const asNames = (value: unknown): Names =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Names)
+    : {}
+
+const namesFor = (account: string, value?: string) => {
+  const update = async () => {
+    const stored: unknown = (await browser.storage.local.get(key))[key]
+    const legacy = typeof stored === 'string'
+    const names = legacy
+      ? { [account]: readName(stored) }
+      : { ...asNames(stored) }
+    if (value !== undefined) {
+      const next = readName(value)
+      if (next === DEFAULT_ACCOUNT_NAME) delete names[account]
+      else names[account] = next
+    }
+    if (legacy || value !== undefined) {
+      if (Object.keys(names).length)
+        await browser.storage.local.set({ [key]: names })
+      else await browser.storage.local.remove(key)
+    }
+    return names
   }
-  await browser.storage.local.set({ [StorageKeys.accountName]: next })
+  return navigator.locks
+    ? navigator.locks.request('waillet-account-names', update)
+    : update()
 }
 
-export const useAccountName = () => {
-  const [name, setName] = useState(DEFAULT_ACCOUNT_NAME)
+export const saveAccountName = (account: string, name: string) =>
+  namesFor(account, name)
 
+export const useAccountName = (account: string) => {
+  const [names, setNames] = useState<Names>({})
   useEffect(() => {
-    let active = true
-    void browser.storage.local.get(StorageKeys.accountName).then((stored) => {
-      if (active) setName(readName(stored[StorageKeys.accountName]))
-    })
+    let current = true
     const onChanged = (
       changes: Record<string, Browser.storage.StorageChange>
     ) => {
-      const change = changes[StorageKeys.accountName]
-      if (change) setName(readName(change.newValue))
+      const change = changes[key]
+      if (!change) return
+      current = false
+      setNames(asNames(change.newValue))
     }
     browser.storage.local.onChanged.addListener(onChanged)
+    void namesFor(account)
+      .then((result) => {
+        if (current) setNames(result)
+      })
+      .catch(() => undefined)
     return () => {
-      active = false
+      current = false
       browser.storage.local.onChanged.removeListener(onChanged)
     }
-  }, [])
-
-  return name
+  }, [account])
+  return readName(names[account])
 }

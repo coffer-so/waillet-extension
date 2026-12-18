@@ -15,7 +15,6 @@ import { getChainAdapter } from '@/shared/chains'
 import { buildSolanaTransfer } from '@/shared/chains/solana/transfer'
 import type * as TransferModule from '@/shared/chains/solana/transfer'
 import { AppRoutes } from '@/shared/constants/routes'
-import { SolanaMints } from '@/shared/constants/tokens'
 import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
 import type { ChainId } from '@/shared/types/chain'
 import {
@@ -65,13 +64,12 @@ const jsonResponse = (body: unknown, status = 200) =>
     headers: { 'content-type': 'application/json' },
   })
 
-const pricesOk = async (input: Parameters<typeof fetch>[0]) =>
-  String(input).includes('coingecko')
-    ? jsonResponse({ 'avalanche-2': { usd: 20, usd_24h_change: 0 } })
-    : jsonResponse({
-        [SolanaMints.wSOL]: { usdPrice: 100, priceChange24h: 25 },
-        [SolanaMints.USDC]: { usdPrice: 1, priceChange24h: 0 },
-      })
+const pricesOk = async () =>
+  jsonResponse({
+    SOL: { usd: 100, change24h: 25 },
+    USDC: { usd: 1, change24h: 0 },
+    AVAX: { usd: 20, change24h: 0 },
+  })
 
 const Subscriber = (props: { listener: ChainChangeListener }) => {
   const { listener } = props
@@ -312,7 +310,7 @@ describe('Home', () => {
       (await fakeBrowser.storage.local.get(StorageKeys.accountName))[
         StorageKeys.accountName
       ]
-    ).toBe('Trading')
+    ).toEqual({ [TEST_ADDRESSES.solana]: 'Trading' })
   })
 
   it('opens settings from the header', async () => {

@@ -1,10 +1,12 @@
+import { agentOrigin } from './agentOrigin'
+
 const read = (value: string | undefined, fallback: string) =>
   value && value.length > 0 ? value : fallback
 
 export const Env = {
-  agentApiUrl: read(
+  agentApiUrl: agentOrigin(
     import.meta.env.VITE_AGENT_API_URL,
-    'http://127.0.0.1:8787'
+    import.meta.env.DEV
   ),
   solanaRpcUrl: read(
     import.meta.env.VITE_SOLANA_RPC_URL,

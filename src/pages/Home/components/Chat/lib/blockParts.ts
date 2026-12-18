@@ -10,6 +10,7 @@ import type { SendPrefill } from '../../SendModal'
 
 import { buildTransaction } from './buildTransaction'
 import type { AgentDataPart } from './createAgentTransport'
+import { externalBuilder } from './externalBuilder'
 import { parseCommand } from './parseCommand'
 import { parseSendIntent } from './parseIntent'
 
@@ -125,9 +126,12 @@ export const replyParts = (input: ReplyPartsInput): ReplyParts => {
       case 'builder': {
         const cardId = `builder-${nextId()}`
         const builderChain = BuilderChainDictionary[block.family] ?? chain
-        const record = builderRecord(block, builderChain, message, cardId)
-        const available = isBuilderAvailable(block, record)
-        if (available) result.builders.push(record)
+        if (builderChain !== chain || message === null) break
+        if (!externalBuilder(block.family, block.operation)) {
+          const record = builderRecord(block, builderChain, message, cardId)
+          if (!isBuilderAvailable(block, record)) break
+          result.builders.push(record)
+        }
         result.parts.push({
           type: 'data-builder',
           id: cardId,
@@ -136,7 +140,7 @@ export const replyParts = (input: ReplyPartsInput): ReplyParts => {
             family: block.family,
             operation: block.operation,
             chain: builderChain,
-            status: available ? 'available' : 'unavailable',
+            status: 'available',
           },
         })
         break

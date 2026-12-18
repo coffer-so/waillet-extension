@@ -1,7 +1,12 @@
 import svgr from 'vite-plugin-svgr'
 import { defineConfig } from 'wxt'
 
-const agentApiUrl = process.env.VITE_AGENT_API_URL ?? 'http://127.0.0.1:8787'
+import { agentOrigin } from './src/shared/config/agentOrigin'
+const agentApiUrl = agentOrigin(
+  process.env.VITE_AGENT_API_URL,
+  process.argv.includes('dev') ||
+    (!process.argv.includes('build') && !process.argv.includes('zip'))
+)
 
 const toHostPattern = (url: string) => `${new URL(url).origin}/*`
 
@@ -14,7 +19,6 @@ export default defineConfig({
     description: 'Agent wallet for Solana and Avalanche',
     permissions: [
       'storage',
-      'alarms',
       'sidePanel',
       'declarativeNetRequestWithHostAccess',
     ],
@@ -23,9 +27,11 @@ export default defineConfig({
       'https://api.avax.network/*',
       'https://api.coffer.so/*',
       'https://api.mainnet-beta.solana.com/*',
-      'https://lite-api.jup.ag/*',
-      'https://api.coingecko.com/*',
     ],
+    content_security_policy: {
+      extension_pages:
+        "script-src 'self'; object-src 'none'; img-src 'self'; base-uri 'none'; frame-src 'none'",
+    },
     side_panel: { default_path: 'sidepanel.html' },
     web_accessible_resources: [
       {

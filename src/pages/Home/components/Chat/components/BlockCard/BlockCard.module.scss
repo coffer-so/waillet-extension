@@ -6,7 +6,7 @@
   flex-direction: column;
   gap: var(--space-2xs);
   width: 100%;
-  max-width: 92%;
+  max-width: 100%;
   min-width: 0;
   padding: var(--space-md) var(--space-lg);
 }
@@ -21,13 +21,11 @@
 
 .title {
   margin: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: var(--text-small);
-  font-weight: 500;
+  font-weight: 600;
   line-height: var(--text-small-lh);
   color: var(--text-color);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .footer {

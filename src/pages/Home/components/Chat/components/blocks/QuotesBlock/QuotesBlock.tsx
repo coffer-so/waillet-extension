@@ -1,11 +1,10 @@
 import type { WalletUiBlockOf } from '@/shared/lib/walletUi'
 import type { ChainId } from '@/shared/types/chain'
 import { Badge } from '@/shared/ui/Badge'
-import { ListRow } from '@/shared/ui/ListRow'
-import { TokenIcon } from '@/shared/ui/TokenIcon'
 
 import { formatBps, formatDecimal } from '../../../lib/displayFormat'
 import { BlockCard } from '../../BlockCard'
+import { MetricRow } from '../../MetricRow/MetricRow'
 
 import s from './QuotesBlock.module.scss'
 
@@ -80,8 +79,7 @@ export const QuotesBlock = (props: Props) => {
             const label = ProtocolDictionary[protocol]
             return (
               <li key={protocol}>
-                <ListRow
-                  avatar={<TokenIcon symbol={label} />}
+                <MetricRow
                   badge={
                     best === protocol ? (
                       <Badge tone="positive">{QuotesCopyDictionary.best}</Badge>

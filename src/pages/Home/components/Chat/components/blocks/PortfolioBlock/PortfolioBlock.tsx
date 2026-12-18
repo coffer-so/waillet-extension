@@ -4,8 +4,6 @@ import type { WalletUiBlockOf, WalletUiToken } from '@/shared/lib/walletUi'
 import type { ChainId } from '@/shared/types/chain'
 import { Badge } from '@/shared/ui/Badge'
 import { Button } from '@/shared/ui/Button'
-import { ListRow } from '@/shared/ui/ListRow'
-import { TokenIcon } from '@/shared/ui/TokenIcon'
 
 import {
   assetKey,
@@ -17,6 +15,7 @@ import {
 } from '../../../lib/displayFormat'
 import { BlockCard } from '../../BlockCard'
 import type { BlockBadge } from '../../BlockCard'
+import { MetricRow } from '../../MetricRow/MetricRow'
 
 import s from './PortfolioBlock.module.scss'
 
@@ -40,7 +39,7 @@ const PortfolioCopyDictionary = {
   dash: '—',
 } as const satisfies Record<string, string>
 
-const COLLAPSED_ROWS = 6
+const COLLAPSED_ROWS = 3
 
 const CoverageBadgeDictionary = {
   complete: null,
@@ -61,17 +60,7 @@ const TokenRow = (props: { token: WalletUiToken; chain: ChainId }) => {
   const label = assetLabel(chain, token.asset, token.symbol)
 
   return (
-    <ListRow
-      avatar={
-        token.flagged ? (
-          <TokenIcon symbol={label} />
-        ) : (
-          <TokenIcon
-            symbol={label}
-            token={{ chain, id: assetKey(chain, token.asset) }}
-          />
-        )
-      }
+    <MetricRow
       badge={
         token.flagged ? (
           <Badge tone="warning">{PortfolioCopyDictionary.flagged}</Badge>
@@ -95,11 +84,12 @@ export const PortfolioBlock = (props: Props) => {
 
   const complete = block.totalUsd !== null
   const value = block.totalUsd ?? block.knownUsd
-  const shown = expanded ? block.tokens : block.tokens.slice(0, COLLAPSED_ROWS)
-  const hidden = block.tokens.length - COLLAPSED_ROWS
+  const tokens = block.tokens.filter((token) => token.amount !== '0')
+  const shown = expanded ? tokens : tokens.slice(0, COLLAPSED_ROWS)
+  const hidden = tokens.length - COLLAPSED_ROWS
 
   const renderTokens = () => {
-    if (block.tokens.length === 0) {
+    if (tokens.length === 0) {
       return (
         <p className={s.hint}>
           {block.coverage === 'unavailable'
@@ -131,7 +121,7 @@ export const PortfolioBlock = (props: Props) => {
           >
             {expanded
               ? PortfolioCopyDictionary.showLess
-              : `${PortfolioCopyDictionary.showAll} (${block.tokens.length})`}
+              : `${PortfolioCopyDictionary.showAll} (${tokens.length})`}
           </Button>
         ) : null
       }

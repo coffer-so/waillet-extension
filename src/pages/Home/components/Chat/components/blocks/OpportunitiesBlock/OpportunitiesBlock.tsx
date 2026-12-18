@@ -1,8 +1,6 @@
 import type { WalletUiBlockOf } from '@/shared/lib/walletUi'
 import type { ChainId } from '@/shared/types/chain'
 import { Badge } from '@/shared/ui/Badge'
-import { ListRow } from '@/shared/ui/ListRow'
-import { TokenIcon } from '@/shared/ui/TokenIcon'
 
 import {
   formatCompactUsd,
@@ -10,6 +8,7 @@ import {
   formatUnixTime,
 } from '../../../lib/displayFormat'
 import { BlockCard } from '../../BlockCard'
+import { MetricRow } from '../../MetricRow/MetricRow'
 
 import s from './OpportunitiesBlock.module.scss'
 
@@ -71,8 +70,7 @@ export const OpportunitiesBlock = (props: Props) => {
           <ul className={s.list}>
             {group.items.map((item) => (
               <li key={item.pool}>
-                <ListRow
-                  avatar={<TokenIcon symbol={item.protocol} />}
+                <MetricRow
                   badge={
                     item.held ? (
                       <Badge tone="positive">

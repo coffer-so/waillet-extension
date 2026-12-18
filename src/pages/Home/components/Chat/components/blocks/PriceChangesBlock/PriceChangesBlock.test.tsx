@@ -7,10 +7,6 @@ import walletOpen from '@/shared/lib/walletUi/fixtures/wallet-open.json'
 
 import { PriceChangesBlock } from './PriceChangesBlock'
 
-vi.mock('@/shared/api/queries/tokens/hooks', () => ({
-  useTokenIconQuery: () => ({ data: null }),
-}))
-
 const changesOf = (fixture: unknown) => {
   const reply = walletUiReplySchema.parse(fixture)
   const block = reply.ui.blocks.find(

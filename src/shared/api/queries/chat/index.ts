@@ -64,9 +64,11 @@ const toChatError = (error: unknown) => {
   return error
 }
 
-const postChat = async (body: object) => {
+const postChat = async (body: object, signal?: AbortSignal) => {
   try {
-    const { data } = await agentApi.post<unknown>(ApiRoutes.chat, body)
+    const { data } = await agentApi.post<unknown>(ApiRoutes.chat, body, {
+      signal,
+    })
     return data
   } catch (error) {
     throw toChatError(error)
@@ -82,7 +84,7 @@ export const createChatMessage = async (params: ChatMessageParams) => {
     chain === 'avalanche'
       ? { session, message, chain, evm_address, uiVersion: WALLET_UI_VERSION }
       : { session, message, chain, uiVersion: WALLET_UI_VERSION }
-  const data = await postChat(body)
+  const data = await postChat(body, params.signal)
   return parseWalletUiReply(data, { session, chain, account, kind: 'message' })
 }
 
@@ -101,9 +103,13 @@ export const createWalletOpen = async (params: WalletOpenParams) => {
   return parseWalletUiReply(data, { session, chain, account, kind: 'open' })
 }
 
-export const createReset = async () => {
+export const createReset = async (signal?: AbortSignal) => {
   try {
-    const { data } = await agentApi.post<ResetReply>(ApiRoutes.reset)
+    const { data } = await agentApi.post<ResetReply>(
+      ApiRoutes.reset,
+      undefined,
+      { signal }
+    )
     return data
   } catch (error) {
     throw toChatError(error)

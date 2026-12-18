@@ -33,7 +33,7 @@ export const AccountSwitcher = (props: Props) => {
   const { activeChain, setActiveChain } = useNetwork()
   const { copy, copied } = useClipboard()
   const { openModal } = useModal()
-  const name = useAccountName()
+  const name = useAccountName(addresses.solana)
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -133,7 +133,7 @@ export const AccountSwitcher = (props: Props) => {
             className={cn(s.option, s.rename)}
             onClick={() => {
               setOpen(false)
-              openModal(RenameAccountModal, { name })
+              openModal(RenameAccountModal, { name, account: addresses.solana })
             }}
             role="menuitem"
             type="button"
