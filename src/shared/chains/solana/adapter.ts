@@ -108,14 +108,17 @@ const reviewMessage = (
   reviewedAt: number
 ): Review => {
   const problem = messageProblem(request, owner)
-  stamps.set(request, {
-    reviewedAt,
-    blockhash: null,
-    lastValidBlockHeight: null,
-  })
+  stamps.delete(request)
+  if (!problem) {
+    stamps.set(request, {
+      reviewedAt,
+      blockhash: null,
+      lastValidBlockHeight: null,
+    })
+  }
   return {
     request,
-    status: problem ? 'undetermined' : 'ok',
+    status: problem ? 'wouldFail' : 'ok',
     effects: [],
     warnings: [],
     fee: null,
@@ -135,11 +138,14 @@ const reviewTransaction = async (
     owner,
     getConnection()
   )
-  stamps.set(request, {
-    reviewedAt,
-    blockhash,
-    lastValidBlockHeight: getPlanLastValidBlockHeight(request),
-  })
+  stamps.delete(request)
+  if (review.status !== 'wouldFail') {
+    stamps.set(request, {
+      reviewedAt,
+      blockhash,
+      lastValidBlockHeight: getPlanLastValidBlockHeight(request),
+    })
+  }
   return {
     ...review,
     request,

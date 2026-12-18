@@ -333,7 +333,7 @@ describe('solanaAdapter.execute', () => {
 
     const review = await solanaAdapter.review(request, owner)
 
-    expect(review.status).toBe('undetermined')
+    expect(review.status).toBe('wouldFail')
     expect(review.undeterminedReason).toBe('messageIsTransaction')
     await expect(
       solanaAdapter.execute(request, createFakeKeys())
@@ -371,7 +371,7 @@ describe('solanaAdapter.execute', () => {
 
     const review = await solanaAdapter.review(request, owner)
 
-    expect(review.status).toBe('undetermined')
+    expect(review.status).toBe('wouldFail')
     expect(review.undeterminedReason).toBe('signInDomainMismatch')
     await expect(
       solanaAdapter.execute(request, createFakeKeys())
