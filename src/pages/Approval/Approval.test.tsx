@@ -28,6 +28,9 @@ import { ApprovalCopyDictionary } from './constants'
 
 vi.mock('@/shared/chains', () => ({ getChainAdapter: vi.fn() }))
 vi.mock('@/shared/lib/session/withKeys', () => ({ withKeys: vi.fn() }))
+vi.mock('@/shared/lib/session/assertUnlocked', () => ({
+  assertUnlocked: vi.fn(async () => {}),
+}))
 vi.mock('@/providers/SessionProvider', () => ({ useSession: vi.fn() }))
 vi.mock('@/shared/lib/messaging/channels', () => ({
   sendToBackground: vi.fn(),
@@ -49,6 +52,12 @@ const pending = (
   ...overrides,
 })
 
+let remembered = true
+
+const forgetRequest = () => {
+  remembered = false
+}
+
 const answers = () =>
   vi
     .mocked(sendToBackground)
@@ -60,9 +69,10 @@ const setup = (
     request?: PendingDappRequest | null
     status?: SessionStatus
     adapter?: Partial<ChainAdapter>
+    answerOk?: boolean
   } = {}
 ) => {
-  const { request = pending(), status = 'unlocked' } = options
+  const { request = pending(), status = 'unlocked', answerOk = true } = options
   const session: SessionContextValue = {
     status,
     addresses: status === 'noWallet' ? null : TEST_ADDRESSES,
@@ -73,7 +83,9 @@ const setup = (
   }
   vi.mocked(useSession).mockReturnValue(session)
   vi.mocked(sendToBackground).mockImplementation(async (_channel, data) =>
-    (data as ApprovalMessage).op === 'get' ? { request } : { ok: true }
+    (data as ApprovalMessage).op === 'get'
+      ? { request: remembered ? request : null }
+      : { ok: answerOk }
   )
   const adapter = createFakeAdapter(request?.chain ?? 'solana', options.adapter)
   vi.mocked(getChainAdapter).mockReturnValue(adapter)
@@ -95,6 +107,7 @@ const setup = (
 }
 
 beforeEach(() => {
+  remembered = true
   vi.mocked(withKeys).mockImplementation(
     async <T,>(run: (keys: DerivedKeys) => Promise<T>) => run(fakeKeys)
   )
@@ -305,6 +318,104 @@ describe('Approval', () => {
         { op: 'answer', id: 'req-1', error: RpcError.userRejected },
       ])
     )
+  })
+
+  it('aborts with Request expired and no signature when the background forgot the request', async () => {
+    const request = pending({
+      method: 'signAndSendTransaction',
+      params: { transaction: 'AQ==' },
+    })
+    const { adapter } = setup({ request })
+    const execute = vi.spyOn(adapter, 'execute')
+    const sign = await screen.findByRole('button', {
+      name: ReviewCopyDictionary.sign,
+    })
+    await waitFor(() => expect(sign).toBeEnabled())
+    forgetRequest()
+
+    await userEvent.click(sign)
+
+    expect(
+      await screen.findByText(ApprovalCopyDictionary.expired)
+    ).toBeInTheDocument()
+    expect(withKeys).not.toHaveBeenCalled()
+    expect(execute).not.toHaveBeenCalled()
+    expect(answers()).toEqual([])
+    expect(
+      screen.queryByRole('button', { name: ReviewCopyDictionary.sign })
+    ).not.toBeInTheDocument()
+  })
+
+  it('re-checks the request before each signAllTransactions item', async () => {
+    const { adapter } = setup({
+      request: pending({
+        method: 'signAllTransactions',
+        params: { transactions: ['AQ==', 'Ag=='] },
+      }),
+      adapter: {
+        execute: async () => ({
+          kind: 'solana.signed',
+          signedTransaction: 'signed',
+        }),
+        confirm: async () => 'unknown',
+      },
+    })
+    const execute = vi.spyOn(adapter, 'execute')
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: ReviewCopyDictionary.sign })
+    )
+    expect(await screen.findByText('2 / 2')).toBeInTheDocument()
+    const sign = await screen.findByRole('button', {
+      name: ReviewCopyDictionary.sign,
+    })
+    await waitFor(() => expect(sign).toBeEnabled())
+    forgetRequest()
+    await userEvent.click(sign)
+
+    expect(
+      await screen.findByText(ApprovalCopyDictionary.expired)
+    ).toBeInTheDocument()
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(answers()).toEqual([])
+  })
+
+  it('shows Request expired instead of Done when the background refuses the answer', async () => {
+    setup({ answerOk: false })
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: ApprovalCopyDictionary.approve,
+      })
+    )
+
+    expect(
+      await screen.findByText(ApprovalCopyDictionary.expired)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(ApprovalCopyDictionary.answered)
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows Request expired when a signed answer is refused', async () => {
+    setup({
+      request: pending({
+        method: 'signAndSendTransaction',
+        params: { transaction: 'AQ==' },
+      }),
+      answerOk: false,
+    })
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: ReviewCopyDictionary.sign })
+    )
+
+    expect(
+      await screen.findByText(ApprovalCopyDictionary.expired)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(ApprovalCopyDictionary.answered)
+    ).not.toBeInTheDocument()
   })
 
   it('answers 4100 for an EVM transaction from another account', async () => {

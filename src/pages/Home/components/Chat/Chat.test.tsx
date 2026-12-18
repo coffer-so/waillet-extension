@@ -37,6 +37,9 @@ vi.mock('@/shared/chains/solana/transferPlan', () => ({
   verifyTransferPlan: vi.fn(),
 }))
 vi.mock('@/shared/lib/session/withKeys', () => ({ withKeys: vi.fn() }))
+vi.mock('@/shared/lib/session/assertUnlocked', () => ({
+  assertUnlocked: vi.fn(async () => {}),
+}))
 vi.mock('@/providers/SessionProvider', () => ({ useSession: vi.fn() }))
 vi.mock('@/providers/NetworkProvider', () => ({ useNetwork: vi.fn() }))
 vi.mock('@/shared/api/queries/chat/hooks', () => ({

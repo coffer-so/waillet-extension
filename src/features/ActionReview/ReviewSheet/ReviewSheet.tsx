@@ -35,6 +35,7 @@ export const ReviewSheet = (props: Props) => {
     variant = 'modal',
     onReject,
     onClose,
+    beforeSign,
     onExecuted,
     onComplete,
   } = props
@@ -59,7 +60,11 @@ export const ReviewSheet = (props: Props) => {
   const handleSign = async () => {
     if (!canSign) return
     setRefreshed(false)
-    const error = await execution.sign(request, { onExecuted, onComplete })
+    const error = await execution.sign(request, {
+      beforeSign,
+      onExecuted,
+      onComplete,
+    })
     if (error === null) return
     if (error instanceof LockedError) {
       setLocked(true)

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 
 import { getChainAdapter } from '@/shared/chains'
+import { assertUnlocked } from '@/shared/lib/session/assertUnlocked'
 import { withKeys } from '@/shared/lib/session/withKeys'
 import type {
   Confirmation,
@@ -18,6 +19,7 @@ export type ExecuteOutcome = {
 }
 
 export type ExecuteHandlers = {
+  beforeSign?: () => Promise<void>
   onExecuted?: (result: ExecuteResult) => void
   onComplete?: (outcome: ExecuteOutcome) => void
 }
@@ -48,7 +50,11 @@ export const useExecute = () => {
       const adapter = getChainAdapter(requestChain(request))
       let result: ExecuteResult
       try {
-        result = await withKeys((keys) => adapter.execute(request, keys))
+        await handlers.beforeSign?.()
+        result = await withKeys(async (keys) => {
+          await assertUnlocked()
+          return adapter.execute(request, keys)
+        })
       } catch (error) {
         busy.current = false
         setState({ ...idle, error })
