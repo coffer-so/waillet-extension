@@ -1,18 +1,20 @@
 import { ChainDictionary } from '@/shared/config/chains'
 import type { Effect, Review } from '@/shared/types/review'
-import {
-  formatSignedDelta,
-  formatTokenAmount,
-  shortenAddress,
-} from '@/shared/utils/format'
+import { formatSignedDelta, formatTokenAmount } from '@/shared/utils/format'
 
-import { ReviewCopyDictionary } from '../constants'
+import { KnownContractDictionary, ReviewCopyDictionary } from '../constants'
 
 import { requestChain } from './requestChain'
 
 type Tone = 'default' | 'positive' | 'negative' | 'warning'
 
-export type ReviewRow = { label: string; value: string; tone?: Tone }
+export type ReviewRow = {
+  label: string
+  value: string
+  tone?: Tone
+  address?: true
+  name?: string
+}
 
 export type ReviewHero = { value: string; tone: Tone }
 
@@ -21,6 +23,22 @@ const FEE_DIGITS = 6
 
 type BalanceEffect = Extract<Effect, { type: 'balance' }>
 type ApprovalEffect = Extract<Effect, { type: 'approval' }>
+
+const knownContract = (address: string) =>
+  Object.entries(KnownContractDictionary).find(
+    ([known]) => known.toLowerCase() === address.toLowerCase()
+  )?.[1]
+
+const addressRow = (label: string, address: string): ReviewRow => {
+  const name = knownContract(address)
+  return name
+    ? { label, value: address, address: true, name }
+    : { label, value: address, address: true }
+}
+
+const isTransfer = (effects: Effect[]) =>
+  effects.some((effect) => effect.type === 'balance' && effect.delta < 0n) &&
+  effects.every((effect) => effect.type === 'balance' && effect.delta <= 0n)
 
 const balanceTone = (effect: BalanceEffect): Tone =>
   effect.delta < 0n ? 'negative' : 'positive'
@@ -41,10 +59,7 @@ const balanceRow = (effect: BalanceEffect): ReviewRow => ({
 const approvalRows = (effect: ApprovalEffect): ReviewRow[] => {
   const { token, spender, amount } = effect
   const label = `${ReviewCopyDictionary.approve} ${token.symbol}`
-  const spenderRow = {
-    label: ReviewCopyDictionary.spender,
-    value: shortenAddress(spender),
-  }
+  const spenderRow = addressRow(ReviewCopyDictionary.spender, spender)
   if (amount === 'unlimited' || amount >= UNLIMITED_FROM) {
     return [
       { label, value: ReviewCopyDictionary.unlimited, tone: 'warning' },
@@ -73,10 +88,10 @@ const partyRows = (review: Review): ReviewRow[] => {
     },
   ]
   if (review.counterparty && review.counterparty !== origin) {
-    rows.push({
-      label: ReviewCopyDictionary.interactsWith,
-      value: shortenAddress(review.counterparty),
-    })
+    const label = isTransfer(review.effects)
+      ? ReviewCopyDictionary.to
+      : ReviewCopyDictionary.interactsWith
+    rows.push(addressRow(label, review.counterparty))
   }
   return rows
 }

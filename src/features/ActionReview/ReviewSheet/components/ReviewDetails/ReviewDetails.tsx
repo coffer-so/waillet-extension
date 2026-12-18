@@ -13,7 +13,7 @@ import { reasonCopy } from '../../../lib/reasonCopy'
 import { reviewRows } from '../../../lib/reviewRows'
 import { signedContent } from '../../../lib/signedContent'
 
-import { SignedMessage } from './components'
+import { AddressValue, SignedMessage } from './components'
 import s from './ReviewDetails.module.scss'
 
 type Props = {
@@ -60,7 +60,17 @@ export const ReviewDetails = (props: Props) => {
     <div className={s.details}>
       {hero && <p className={cn(s.hero, s[hero.tone])}>{hero.value}</p>}
       {content && <SignedMessage content={content} />}
-      <SummaryList items={rows} />
+      <SummaryList
+        items={rows.map((row) => ({
+          label: row.label,
+          tone: row.tone,
+          value: row.address ? (
+            <AddressValue address={row.value} name={row.name} />
+          ) : (
+            row.value
+          ),
+        }))}
+      />
       {review.warnings.length > 0 && (
         <ul className={s.warnings}>
           {review.warnings.map((code) => (

@@ -212,6 +212,31 @@ describe('ReviewSheet', () => {
     expect(screen.getByText('0x000102ff')).toBeInTheDocument()
   })
 
+  it('shows the full spender address with its contract name', async () => {
+    const pool = '0x794a61358D6845594F94dc1DB02A252b5b4814aD'
+    useAdapter({
+      review: reviewWith({
+        effects: [
+          {
+            type: 'approval',
+            token: {
+              chain: 'avalanche',
+              id: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E',
+              symbol: 'USDC',
+              decimals: 6,
+            },
+            spender: pool,
+            amount: 5_000_000n,
+          },
+        ],
+      }),
+    })
+    renderSheet()
+
+    expect(await screen.findByText(pool)).toBeInTheDocument()
+    expect(screen.getByText('Aave V3 Pool')).toBeInTheDocument()
+  })
+
   it('maps every warning code to its copy', async () => {
     const warnings = Object.keys(WarningDictionary) as WarningCode[]
     useAdapter({ review: reviewWith({ warnings }) })

@@ -1,3 +1,4 @@
+import { AvalancheAddresses } from '@/shared/constants/tokens'
 import type { SignRequest, WarningCode } from '@/shared/types/review'
 
 export const ReviewTitleDictionary = {
@@ -58,11 +59,19 @@ export const ReviewCopyDictionary = {
   network: 'Network',
   requestedBy: 'Requested by',
   interactsWith: 'Interacts with',
+  to: 'To',
+  copyAddress: 'Copy address',
   agent: 'CWallet agent',
   refreshed: 'The review was refreshed. Check it and sign again.',
   signFailed: 'Signing failed.',
   locked: 'The wallet locked. Unlock it to sign.',
   explorer: 'View in explorer',
+} as const satisfies Record<string, string>
+
+export const KnownContractDictionary = {
+  [AvalancheAddresses.aavePool]: 'Aave V3 Pool',
+  [AvalancheAddresses.USDC]: 'USDC',
+  [AvalancheAddresses.WAVAX]: 'WAVAX',
 } as const satisfies Record<string, string>
 
 export const SignedContentDictionary = {
