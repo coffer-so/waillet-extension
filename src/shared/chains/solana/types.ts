@@ -1,0 +1,37 @@
+import type { Review } from '@/shared/types/review'
+
+export type ReviewStamp = {
+  reviewedAt: number
+  blockhash: string | null
+  lastValidBlockHeight: number | null
+}
+
+export type AccountSnapshot = {
+  owner: string
+  lamports: bigint
+  data: Uint8Array
+}
+
+export type AccountChange = {
+  address: string
+  pre: AccountSnapshot | null
+  post: AccountSnapshot | null
+}
+
+export type SimulationResult =
+  | { status: 'ok'; changes: AccountChange[] }
+  | { status: 'wouldFail'; error: string }
+  | { status: 'undetermined'; reason: string }
+
+export type TokenAccountState = {
+  mint: string
+  owner: string
+  amount: bigint
+  delegate: string | null
+  delegatedAmount: bigint
+}
+
+export type SolanaTransactionReview = Pick<
+  Review,
+  'status' | 'effects' | 'warnings' | 'fee' | 'undeterminedReason'
+> & { blockhash: string }
