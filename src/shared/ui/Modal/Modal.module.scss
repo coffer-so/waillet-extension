@@ -125,6 +125,44 @@
   }
 }
 
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.back {
+  @include button-reset;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-left: -6px;
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  transition:
+    background $transition-fast,
+    color $transition-fast;
+
+  @include hover {
+    background: var(--control-fill-hover);
+    color: var(--text-color);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-link);
+    outline-offset: 2px;
+  }
+}
+
+.back-icon {
+  width: 18px;
+  height: 18px;
+}
+
 .title {
   min-width: 0;
   margin: 0;

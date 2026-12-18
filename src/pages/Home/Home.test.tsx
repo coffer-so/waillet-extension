@@ -286,9 +286,7 @@ describe('Home', () => {
       within(dialog).getByRole('button', { name: 'Copy address' })
     ).toBeInTheDocument()
 
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Back to networks' })
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Back' }))
     expect(within(dialog).getByText('Solana')).toBeInTheDocument()
     expect(
       within(dialog).queryByRole('img', { name: 'QR code of the address' })

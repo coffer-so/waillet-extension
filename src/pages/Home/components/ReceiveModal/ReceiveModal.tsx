@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { ChainDictionary } from '@/shared/config/chains'
 import type { ChainId, WalletAddresses } from '@/shared/types/chain'
 import { Modal } from '@/shared/ui/Modal'
 
@@ -22,13 +23,17 @@ export const ReceiveModal = (props: Props) => {
   const [chain, setChain] = useState<ChainId | null>(null)
 
   return (
-    <Modal onClose={onClose} title={ReceiveModalCopyDictionary.title}>
+    <Modal
+      onBack={chain ? () => setChain(null) : undefined}
+      onClose={onClose}
+      title={
+        chain
+          ? `${ReceiveModalCopyDictionary.title} ${ChainDictionary[chain].label}`
+          : ReceiveModalCopyDictionary.title
+      }
+    >
       {chain ? (
-        <ReceiveChain
-          address={addresses[chain]}
-          chain={chain}
-          onBack={() => setChain(null)}
-        />
+        <ReceiveChain address={addresses[chain]} chain={chain} />
       ) : (
         <div className={s.content}>
           <p className={s.hint}>{ReceiveModalCopyDictionary.hint}</p>
