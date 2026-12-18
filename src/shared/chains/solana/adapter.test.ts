@@ -19,6 +19,7 @@ import {
   simulatedAccount,
 } from './testFixtures'
 import type { MockConnection } from './testFixtures'
+import { verifyTransferPlan } from './transferPlan'
 
 const holder = vi.hoisted(() => ({ connection: null as unknown }))
 
@@ -239,6 +240,43 @@ describe('solanaAdapter.execute', () => {
       solanaAdapter.execute(request, createFakeKeys())
     ).rejects.toBeInstanceOf(StaleReviewError)
     expect(mock.sendRawTransaction).not.toHaveBeenCalled()
+  })
+
+  it('refuses an agent plan past its lastValidBlockHeight', async () => {
+    const mock = install({ getBlockHeight: vi.fn().mockResolvedValue(501) })
+    const plan = {
+      id: 'plan-1',
+      network: 'mainnet',
+      sender: owner,
+      recipient,
+      amount: '1000',
+      decimals: 9,
+      mint: null,
+      source: null,
+      destination: null,
+      fee: '5000',
+      message: toBase64(
+        VersionedTransaction.deserialize(
+          fromBase64(transfer())
+        ).message.serialize()
+      ),
+      lastValidBlockHeight: 500,
+    } as const
+    const expired = verifyTransferPlan(plan, owner)
+    await solanaAdapter.review(expired, owner)
+
+    await expect(
+      solanaAdapter.execute(expired, createFakeKeys())
+    ).rejects.toBeInstanceOf(StaleReviewError)
+    expect(mock.sendRawTransaction).not.toHaveBeenCalled()
+
+    mock.getBlockHeight?.mockResolvedValue(500)
+    const fresh = verifyTransferPlan(plan, owner)
+    await solanaAdapter.review(fresh, owner)
+
+    await expect(
+      solanaAdapter.execute(fresh, createFakeKeys())
+    ).resolves.toEqual(expect.objectContaining({ kind: 'solana.submitted' }))
   })
 
   it('never signs the same review twice', async () => {

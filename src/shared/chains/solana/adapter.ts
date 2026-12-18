@@ -20,6 +20,7 @@ import { assertMainnet, getConnection } from './rpc'
 import { assertSigner, signSolanaMessage, signSolanaTransaction } from './sign'
 import { buildSignInMessage } from './signInMessage'
 import { submitSolanaTransaction } from './submit'
+import { getPlanLastValidBlockHeight } from './transferPlan'
 import type { ReviewStamp } from './types'
 
 type TransactionRequest = Extract<SignRequest, { kind: 'solana.transaction' }>
@@ -134,7 +135,11 @@ const reviewTransaction = async (
     owner,
     getConnection()
   )
-  stamps.set(request, { reviewedAt, blockhash, lastValidBlockHeight: null })
+  stamps.set(request, {
+    reviewedAt,
+    blockhash,
+    lastValidBlockHeight: getPlanLastValidBlockHeight(request),
+  })
   return {
     ...review,
     request,
