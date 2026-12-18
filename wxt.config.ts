@@ -18,6 +18,9 @@ export default defineConfig({
       'https://solana-rpc.publicnode.com/*',
       'https://api.avax.network/*',
       'https://api.coffer.so/*',
+      'https://api.mainnet-beta.solana.com/*',
+      'https://lite-api.jup.ag/*',
+      'https://api.coingecko.com/*',
     ],
     side_panel: { default_path: 'sidepanel.html' },
     web_accessible_resources: [
