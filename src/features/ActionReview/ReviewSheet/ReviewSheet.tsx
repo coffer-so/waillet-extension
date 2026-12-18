@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 
+import { useSession } from '@/providers/SessionProvider'
 import { LockedError, StaleReviewError } from '@/shared/lib/errors'
 import type { SignRequest } from '@/shared/types/review'
 import { Button } from '@/shared/ui/Button'
@@ -35,9 +36,11 @@ export const ReviewSheet = (props: Props) => {
     variant = 'modal',
     onReject,
     onClose,
+    beforeSign,
     onExecuted,
     onComplete,
   } = props
+  const { addresses } = useSession()
   const execution = useExecute()
   const review = useReview(request, execution.phase !== 'idle')
   const [locked, setLocked] = useState(false)
@@ -59,7 +62,11 @@ export const ReviewSheet = (props: Props) => {
   const handleSign = async () => {
     if (!canSign) return
     setRefreshed(false)
-    const error = await execution.sign(request, { onExecuted, onComplete })
+    const error = await execution.sign(request, {
+      beforeSign,
+      onExecuted,
+      onComplete,
+    })
     if (error === null) return
     if (error instanceof LockedError) {
       setLocked(true)
@@ -90,6 +97,7 @@ export const ReviewSheet = (props: Props) => {
           onUnderstoodChange={(checked) =>
             setUnderstoodAt(checked && data ? data.reviewedAt : null)
           }
+          owner={addresses?.[requestChain(request)] ?? null}
           review={data}
           understood={understood}
         />

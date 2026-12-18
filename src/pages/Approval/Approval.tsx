@@ -15,13 +15,15 @@ import type { ApprovalOutcome } from './constants'
 import { usePendingRequest } from './hooks/usePendingRequest'
 import { answerApproval } from './lib/answerApproval'
 
+type AnswerState = 'idle' | 'sending' | 'done' | 'expired'
+
 const unauthorized: ApprovalOutcome = { error: RpcError.unauthorized }
 
 export const Approval = () => {
   const { requestId } = useParams()
   const { status, addresses } = useSession()
   const pending = usePendingRequest(requestId, status === 'unlocked')
-  const [answered, setAnswered] = useState(false)
+  const [answerState, setAnswerState] = useState<AnswerState>('idle')
 
   const answer = useCallback(
     (outcome: ApprovalOutcome) => {
@@ -33,10 +35,13 @@ export const Approval = () => {
 
   const finish = useCallback(
     (outcome: ApprovalOutcome) => {
-      setAnswered(true)
-      answer(outcome)
+      if (!requestId) return
+      setAnswerState('sending')
+      answerApproval(requestId, outcome)
+        .catch(() => null)
+        .then((reply) => setAnswerState(reply?.ok ? 'done' : 'expired'))
     },
-    [answer]
+    [requestId]
   )
 
   const renderContent = (): ReactNode => {
@@ -52,7 +57,8 @@ export const Approval = () => {
       )
     }
     if (status === 'locked') return <UnlockPrompt />
-    if (answered) {
+    if (answerState === 'sending') return <Spinner />
+    if (answerState === 'done') {
       return (
         <EmptyState
           description={ApprovalCopyDictionary.answeredText}
@@ -63,7 +69,7 @@ export const Approval = () => {
     if (pending.loading)
       return <Spinner label={ApprovalCopyDictionary.loading} />
     const request = pending.data
-    if (!request) {
+    if (!request || answerState === 'expired') {
       return (
         <EmptyState
           description={ApprovalCopyDictionary.expiredText}

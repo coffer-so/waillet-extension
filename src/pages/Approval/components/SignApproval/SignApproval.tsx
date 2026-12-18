@@ -4,9 +4,11 @@ import { ReviewSheet } from '@/features/ActionReview'
 import { RpcError } from '@/shared/lib/messaging/protocol'
 import type { PendingDappRequest } from '@/shared/lib/messaging/protocol'
 import type { ExecuteResult } from '@/shared/types/review'
+import { EmptyState } from '@/shared/ui/EmptyState'
 
 import { ApprovalCopyDictionary } from '../../constants'
 import type { ApprovalOutcome } from '../../constants'
+import { readPendingRequest } from '../../lib/readPendingRequest'
 import { toDappResult } from '../../lib/toDappResult'
 import { toSignRequests } from '../../lib/toSignRequests'
 import { AutoAnswer } from '../AutoAnswer'
@@ -39,6 +41,23 @@ export const SignApproval = (props: Props) => {
   const { request, address, onAnswer, onFinish } = props
   const [mapping] = useState(() => toSignRequests(request, address))
   const [results, setResults] = useState<ExecuteResult[]>([])
+  const [expired, setExpired] = useState(false)
+
+  const ensureOpen = async () => {
+    const open = await readPendingRequest(request.id).catch(() => null)
+    if (open) return
+    setExpired(true)
+    throw new Error(ApprovalCopyDictionary.expired)
+  }
+
+  if (expired) {
+    return (
+      <EmptyState
+        description={ApprovalCopyDictionary.expiredText}
+        title={ApprovalCopyDictionary.expired}
+      />
+    )
+  }
 
   if ('error' in mapping) {
     return (
@@ -72,6 +91,7 @@ export const SignApproval = (props: Props) => {
       )}
       <ReviewSheet
         key={index}
+        beforeSign={ensureOpen}
         onExecuted={handleExecuted}
         onReject={() => onFinish({ error: RpcError.userRejected })}
         request={current}

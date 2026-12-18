@@ -1,23 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { sendToBackground } from '@/shared/lib/messaging/channels'
-import {
-  Channel,
-  parsePendingDappRequest,
-} from '@/shared/lib/messaging/protocol'
-import type {
-  ApprovalGetReply,
-  ApprovalMessage,
-} from '@/shared/lib/messaging/protocol'
-
-const readPendingRequest = async (id: string) => {
-  const message: ApprovalMessage = { op: 'get', id }
-  const reply = await sendToBackground<ApprovalGetReply | undefined>(
-    Channel.approval,
-    message
-  )
-  return parsePendingDappRequest(reply?.request)
-}
+import { readPendingRequest } from '../lib/readPendingRequest'
 
 export const usePendingRequest = (
   requestId: string | undefined,
@@ -27,8 +10,6 @@ export const usePendingRequest = (
     queryKey: ['approval', requestId],
     queryFn: () => readPendingRequest(requestId ?? ''),
     enabled: enabled && Boolean(requestId),
-    staleTime: Infinity,
-    gcTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

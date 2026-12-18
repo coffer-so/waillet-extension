@@ -8,6 +8,7 @@ import { useSession } from '@/providers/SessionProvider'
 import type { SessionContextValue } from '@/providers/SessionProvider'
 import { getChainAdapter } from '@/shared/chains'
 import { LockedError, StaleReviewError } from '@/shared/lib/errors'
+import { assertUnlocked } from '@/shared/lib/session/assertUnlocked'
 import { withKeys } from '@/shared/lib/session/withKeys'
 import type { DerivedKeys } from '@/shared/types/chain'
 import type {
@@ -27,6 +28,7 @@ import {
 import {
   ReasonDictionary,
   ReviewCopyDictionary,
+  SignedContentDictionary,
   ReviewTitleDictionary,
   UnlockCopyDictionary,
   WarningDictionary,
@@ -36,6 +38,9 @@ import { ReviewSheet } from './ReviewSheet'
 
 vi.mock('@/shared/chains', () => ({ getChainAdapter: vi.fn() }))
 vi.mock('@/shared/lib/session/withKeys', () => ({ withKeys: vi.fn() }))
+vi.mock('@/shared/lib/session/assertUnlocked', () => ({
+  assertUnlocked: vi.fn(async () => {}),
+}))
 vi.mock('@/providers/SessionProvider', () => ({ useSession: vi.fn() }))
 
 const request: SignRequest = {
@@ -167,6 +172,71 @@ describe('ReviewSheet', () => {
     expect(await signButton()).toBeEnabled()
   })
 
+  it('shows the decoded text of a message request', async () => {
+    useAdapter()
+    renderSheet({
+      request: {
+        kind: 'solana.message',
+        source: {
+          type: 'dapp',
+          origin: 'https://app.example',
+          requestId: 'r1',
+        },
+        message: btoa('Welcome to app.example'),
+      },
+    })
+
+    expect(
+      await screen.findByText('Welcome to app.example')
+    ).toBeInTheDocument()
+    expect(await signButton()).toBeInTheDocument()
+  })
+
+  it('warns when a message is not readable text and shows its hex', async () => {
+    useAdapter()
+    renderSheet({
+      request: {
+        kind: 'solana.message',
+        source: {
+          type: 'dapp',
+          origin: 'https://app.example',
+          requestId: 'r1',
+        },
+        message: btoa(String.fromCharCode(0, 1, 2, 255)),
+      },
+    })
+
+    expect(
+      await screen.findByText(SignedContentDictionary.notReadable)
+    ).toBeInTheDocument()
+    expect(screen.getByText('0x000102ff')).toBeInTheDocument()
+  })
+
+  it('shows the full spender address with its contract name', async () => {
+    const pool = '0x794a61358D6845594F94dc1DB02A252b5b4814aD'
+    useAdapter({
+      review: reviewWith({
+        effects: [
+          {
+            type: 'approval',
+            token: {
+              chain: 'avalanche',
+              id: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E',
+              symbol: 'USDC',
+              decimals: 6,
+            },
+            spender: pool,
+            amount: 5_000_000n,
+          },
+        ],
+      }),
+    })
+    renderSheet()
+
+    expect(await screen.findByText(pool)).toBeInTheDocument()
+    expect(screen.getByText('Aave V3 Pool')).toBeInTheDocument()
+  })
+
   it('maps every warning code to its copy', async () => {
     const warnings = Object.keys(WarningDictionary) as WarningCode[]
     useAdapter({ review: reviewWith({ warnings }) })
@@ -251,6 +321,36 @@ describe('ReviewSheet', () => {
       ).not.toBeInTheDocument()
     )
     expect(await signButton()).toBeEnabled()
+  })
+
+  it('checks the lock right before execute and fails closed when it expired', async () => {
+    const adapter = useAdapter()
+    const execute = vi.spyOn(adapter, 'execute')
+    vi.mocked(assertUnlocked).mockRejectedValueOnce(new LockedError())
+    renderSheet()
+
+    await userEvent.click(await signButton())
+
+    expect(
+      await screen.findByLabelText(UnlockCopyDictionary.password)
+    ).toBeInTheDocument()
+    expect(assertUnlocked).toHaveBeenCalledTimes(1)
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('does not sign when beforeSign throws', async () => {
+    const adapter = useAdapter()
+    const execute = vi.spyOn(adapter, 'execute')
+    const beforeSign = vi.fn(async () => {
+      throw new Error('gone')
+    })
+    renderSheet({ beforeSign })
+
+    await userEvent.click(await signButton())
+
+    await waitFor(() => expect(beforeSign).toHaveBeenCalledTimes(1))
+    expect(withKeys).not.toHaveBeenCalled()
+    expect(execute).not.toHaveBeenCalled()
   })
 
   it('re-runs an expired review before enabling Sign', async () => {

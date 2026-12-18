@@ -46,7 +46,12 @@ describe('reviewRows', () => {
       { label: ReviewCopyDictionary.networkFee, value: '0.000021 AVAX' },
       { label: ReviewCopyDictionary.network, value: 'Avalanche' },
       { label: ReviewCopyDictionary.requestedBy, value: 'CWallet agent' },
-      { label: ReviewCopyDictionary.interactsWith, value: '0x79…14aD' },
+      {
+        label: ReviewCopyDictionary.to,
+        value: pool,
+        address: true,
+        name: 'Aave V3 Pool',
+      },
     ])
   })
 
@@ -90,12 +95,100 @@ describe('reviewRows', () => {
     expect(hero).toBeNull()
     expect(rows.slice(0, 6)).toEqual([
       { label: 'Approve USDC', value: 'Unlimited', tone: 'warning' },
-      { label: ReviewCopyDictionary.spender, value: '0x79…14aD' },
+      {
+        label: ReviewCopyDictionary.spender,
+        value: pool,
+        address: true,
+        name: 'Aave V3 Pool',
+      },
       { label: 'Approve USDC', value: 'Unlimited', tone: 'warning' },
-      { label: ReviewCopyDictionary.spender, value: '0x79…14aD' },
+      {
+        label: ReviewCopyDictionary.spender,
+        value: pool,
+        address: true,
+        name: 'Aave V3 Pool',
+      },
       { label: 'Approve USDC', value: '5 USDC' },
-      { label: ReviewCopyDictionary.spender, value: '0x79…14aD' },
+      {
+        label: ReviewCopyDictionary.spender,
+        value: pool,
+        address: true,
+        name: 'Aave V3 Pool',
+      },
     ])
+  })
+
+  it('shows an unknown recipient in full under To for a transfer', () => {
+    const recipient = '6Mu7kxw2hJgnHTXp8wnT8Tt6CsqPoFG7Ua2v3XmTy1Q8'
+    const { rows } = reviewRows(
+      createReview({
+        effects: [
+          {
+            type: 'balance',
+            token: {
+              chain: 'solana',
+              id: 'native',
+              symbol: 'SOL',
+              decimals: 9,
+            },
+            delta: -1_000_000n,
+          },
+        ],
+        counterparty: recipient,
+      })
+    )
+
+    expect(rows.at(-1)).toEqual({
+      label: ReviewCopyDictionary.to,
+      value: recipient,
+      address: true,
+    })
+  })
+
+  it('labels the counterparty Interacts with when the action also approves or receives', () => {
+    const approving = reviewRows(
+      createReview({
+        effects: [
+          { type: 'balance', token: usdc, delta: -20_000_000n },
+          { type: 'approval', token: usdc, spender: pool, amount: 1n },
+        ],
+      })
+    )
+    const swapping = reviewRows(
+      createReview({
+        effects: [
+          { type: 'balance', token: usdc, delta: -20_000_000n },
+          {
+            type: 'balance',
+            token: { ...usdc, symbol: 'aUSDC' },
+            delta: 20_000_000n,
+          },
+        ],
+      })
+    )
+
+    for (const { rows } of [approving, swapping]) {
+      expect(rows.at(-1)).toEqual({
+        label: ReviewCopyDictionary.interactsWith,
+        value: pool,
+        address: true,
+        name: 'Aave V3 Pool',
+      })
+    }
+  })
+
+  it('names known tokens in any letter case', () => {
+    const { rows } = reviewRows(
+      createReview({
+        effects: [],
+        counterparty: '0xb31f66aa3c1e785363f0875a1b74e27b85fd66c7',
+      })
+    )
+
+    expect(rows.at(-1)).toMatchObject({
+      label: ReviewCopyDictionary.interactsWith,
+      name: 'WAVAX',
+    })
   })
 
   it('names the dApp origin and hides a counterparty equal to it', () => {

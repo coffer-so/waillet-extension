@@ -1,0 +1,53 @@
+@use 'mixins' as *;
+@use 'variables' as *;
+
+.value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-3xs);
+}
+
+.name {
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
+.address {
+  font-family: var(--font-body);
+  font-weight: 500;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.copy {
+  @include button-reset;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: var(--text-muted);
+  transition: color $transition-fast;
+
+  @include hover {
+    color: var(--text-color);
+  }
+
+  &:focus-visible {
+    border-radius: var(--radius-xs);
+    outline: 2px solid var(--accent-link);
+    outline-offset: 2px;
+  }
+}
+
+.icon {
+  width: 14px;
+  height: 14px;
+}
