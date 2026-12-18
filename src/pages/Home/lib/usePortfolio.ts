@@ -1,3 +1,4 @@
+import { priceKey, priceSourceFor } from '@/shared/api/queries/prices'
 import { usePricesQuery } from '@/shared/api/queries/prices/hooks'
 import type { WalletAddresses } from '@/shared/types/chain'
 
@@ -12,8 +13,15 @@ export const usePortfolio = (addresses: WalletAddresses | null) => {
   const anyAvailable =
     solana.data?.status === 'ok' || avalanche.data?.status === 'ok'
   const balancesLoading = solana.loading || avalanche.loading
-  const loading = balancesLoading || (anyAvailable && prices.loading)
   const priceMap = prices.data ?? (prices.error ? null : {})
+  const missingPrice = balances.some(
+    (balance) =>
+      priceSourceFor(balance) !== null &&
+      priceMap?.[priceKey(balance)] === undefined
+  )
+  const loading =
+    balancesLoading ||
+    (anyAvailable && (prices.loading || (prices.fetching && missingPrice)))
   const summary =
     !loading && anyAvailable && priceMap
       ? summarizePortfolio(balances, priceMap)

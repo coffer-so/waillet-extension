@@ -87,7 +87,7 @@ export const Balances = (props: Props) => {
           return (
             <li key={balance.id}>
               <ListRow
-                avatar={<TokenIcon symbol={balance.symbol} />}
+                avatar={<TokenIcon symbol={balance.symbol} token={balance} />}
                 primaryValue={formatTokenAmount(balance.raw, balance.decimals)}
                 secondaryValue={usd === null ? undefined : formatUsd(usd)}
                 subtitle={ChainDictionary[balance.chain].label}

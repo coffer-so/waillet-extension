@@ -29,6 +29,7 @@ export const ChainChoice = (props: Props) => {
             <TokenIcon
               size={36}
               symbol={ChainDictionary[chain].nativeToken.symbol}
+              token={ChainDictionary[chain].nativeToken}
             />
             <span className={s.text}>
               <span className={s.chain}>{ChainDictionary[chain].label}</span>

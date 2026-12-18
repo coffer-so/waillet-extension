@@ -21,6 +21,7 @@ export const usePricesQuery = (tokens: Pick<TokenRef, 'chain' | 'id'>[]) => {
   return {
     data: query.data ?? null,
     loading: enabled && query.isPending,
+    fetching: enabled && query.isFetching,
     error: query.error,
   }
 }

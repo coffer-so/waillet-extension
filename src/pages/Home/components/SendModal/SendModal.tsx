@@ -153,7 +153,7 @@ export const SendModal = (props: Props) => {
               onClick={() => selectToken(item.id)}
               type="button"
             >
-              <TokenIcon size={20} symbol={item.symbol} />
+              <TokenIcon size={20} symbol={item.symbol} token={item} />
               {item.symbol}
             </button>
           )
