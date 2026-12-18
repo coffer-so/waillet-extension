@@ -1,0 +1,40 @@
+@use 'mixins' as *;
+@use 'variables' as *;
+
+.root {
+  @include button-reset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  transition: color $transition-fast;
+
+  @include hover {
+    color: var(--text-color);
+  }
+
+  &:focus-visible {
+    border-radius: 4px;
+    outline: 2px solid var(--accent-link);
+    outline-offset: 2px;
+  }
+}
+
+.icon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  transition: color $transition-fast;
+}
+
+.copied {
+  color: var(--text-emphasis);
+
+  .icon {
+    color: var(--accent-link);
+  }
+}

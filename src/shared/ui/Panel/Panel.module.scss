@@ -1,0 +1,33 @@
+@use 'mixins' as *;
+
+.panel {
+  @include surface-card;
+  overflow: hidden;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xl);
+  padding: var(--space-xl) var(--space-xl) 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: var(--text-body-lh);
+  letter-spacing: var(--text-body-ls);
+}
+
+.action {
+  flex: 0 0 auto;
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: var(--text-small-lh);
+}
+
+.body {
+  padding: var(--space-lg) var(--space-xl) var(--space-xl);
+}

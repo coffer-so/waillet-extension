@@ -1,0 +1,38 @@
+@use 'mixins' as *;
+
+.shell {
+  @include center-content;
+  gap: var(--space-md);
+  padding: 40px var(--space-2xl);
+  text-align: center;
+}
+
+.icon {
+  display: inline-flex;
+  color: var(--accent-link);
+
+  > * {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.title {
+  margin: 0;
+  color: var(--text-color);
+  font-size: var(--text-body-l);
+  font-weight: 600;
+  line-height: var(--text-body-l-lh);
+}
+
+.description {
+  max-width: 320px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  line-height: 1.55;
+}
+
+.action {
+  margin-top: var(--space-md);
+}

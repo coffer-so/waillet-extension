@@ -1,0 +1,22 @@
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: 16px;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: 16px;
+}
+
+.error {
+  color: var(--error-color);
+}
