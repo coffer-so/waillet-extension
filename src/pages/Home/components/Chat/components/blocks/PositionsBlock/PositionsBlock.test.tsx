@@ -90,3 +90,50 @@ describe('PositionsBlock', () => {
     ).toBeInTheDocument()
   })
 })
+
+describe('Aave reserves', () => {
+  const sources = {
+    aave: {
+      collateralUsd8: '0',
+      debtUsd8: '0',
+      availableUsd8: '0',
+      healthFactor: null,
+    },
+    aaveReserves: {
+      USDC: { decimals: 6, supplied: '14999', borrowed: '0' },
+      WAVAX: { decimals: 18, supplied: '0', borrowed: '1000000000000000' },
+    },
+    uniswapNfts: '0',
+  } as const
+  const fixture = (data: unknown) => ({
+    ...avalanchePortfolio,
+    ui: {
+      ...avalanchePortfolio.ui,
+      blocks: avalanchePortfolio.ui.blocks.map((b) =>
+        b.type === 'positions' ? { ...b, sources: data } : b
+      ),
+    },
+  })
+  it('shows 14999 units as 0.014999 USDC despite zero collateral', () => {
+    render(<PositionsBlock {...positionsOf(fixture(sources))} />)
+    expect(screen.getByText('Aave supplied')).toBeInTheDocument()
+    expect(screen.getByText('0.014999 USDC')).toBeInTheDocument()
+    expect(screen.getByText('0.001 WAVAX')).toBeInTheDocument()
+    expect(screen.queryByText('Aave collateral')).toBeNull()
+  })
+  it.each([
+    { decimals: 18 },
+    { supplied: '1.0' },
+    { supplied: '-1' },
+    { extra: 'no' },
+  ])('checks each reserve %o', (altered) => {
+    const data = {
+      ...sources,
+      aaveReserves: {
+        ...sources.aaveReserves,
+        USDC: { ...sources.aaveReserves.USDC, ...altered },
+      },
+    }
+    expect(walletUiReplySchema.safeParse(fixture(data)).success).toBe(false)
+  })
+})

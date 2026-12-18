@@ -7,6 +7,7 @@ import type {
 } from '@/shared/lib/walletUi'
 import type { ChainId } from '@/shared/types/chain'
 import { SummaryList } from '@/shared/ui/SummaryList'
+import { formatRawAmount } from '@/shared/utils/amount'
 import { shortenAddress } from '@/shared/utils/format'
 
 import {
@@ -126,8 +127,23 @@ const healthTone = (healthFactor: string) => {
 }
 
 const avalancheSections = (sources: AvalancheSources): Section[] => {
-  const { aave, uniswapNfts } = sources
+  const { aave, aaveReserves, uniswapNfts } = sources
   const rows: Rows = []
+  if (aaveReserves) {
+    for (const asset of ['USDC', 'WAVAX'] as const) {
+      const { supplied, borrowed, decimals } = aaveReserves[asset]
+      if (supplied !== '0')
+        rows.push({
+          label: 'Aave supplied',
+          value: `${formatRawAmount(BigInt(supplied), decimals)} ${asset}`,
+        })
+      if (borrowed !== '0')
+        rows.push({
+          label: 'Aave borrowed',
+          value: `${formatRawAmount(BigInt(borrowed), decimals)} ${asset}`,
+        })
+    }
+  }
   if (aave) {
     if (aave.collateralUsd8 !== '0')
       rows.push({
@@ -200,7 +216,11 @@ export const PositionsBlock = (props: Props) => {
 
   return (
     <BlockCard
-      footer={<p className={s.note}>{PositionsCopyDictionary.excluded}</p>}
+      footer={
+        isSolanaSources(sources) ? (
+          <p className={s.note}>{PositionsCopyDictionary.excluded}</p>
+        ) : undefined
+      }
       title={PositionsCopyDictionary.title}
     >
       {sections.map((section) => (

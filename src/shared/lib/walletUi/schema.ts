@@ -1,5 +1,10 @@
 import { z } from 'zod'
 
+import {
+  AVALANCHE_POOL_FEES,
+  AVALANCHE_SWAP_OUTPUTS,
+} from '@/shared/constants/tokens'
+
 z.config({ jitless: true })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -161,6 +166,20 @@ const solanaSourcesSchema = z.strictObject({
 })
 
 const avalancheSourcesSchema = z.strictObject({
+  aaveReserves: z
+    .strictObject({
+      USDC: z.strictObject({
+        decimals: z.literal(6),
+        supplied: units,
+        borrowed: units,
+      }),
+      WAVAX: z.strictObject({
+        decimals: z.literal(18),
+        supplied: units,
+        borrowed: units,
+      }),
+    })
+    .optional(),
   aave: z
     .strictObject({
       collateralUsd8: units,
@@ -440,31 +459,37 @@ const avalancheSendPlanSchema = z
     if (!TRANSFER_DATA.test(plan.data)) fail(ctx, 'transfer data', ['data'])
   })
 
-const avalancheSwapPlanSchema = z.strictObject({
-  chainId: z.literal(43114),
-  from: evmAddress,
-  to: evmAddress,
-  value: quantity,
-  data: hexData,
-  kind: z.literal('avalanche-swap'),
-  tokenIn: z.enum(['AVAX', 'WAVAX']),
-  tokenOut: z.literal('USDC'),
-  amountIn: positiveUnits,
-  expectedOut: positiveUnits,
-  minOut: positiveUnits,
-  slippageBps: z.number().int().min(0).max(500),
-  deadline: unixSeconds,
-  balance: units,
-  blockNumber: quantity,
-  gasPrice: quantity,
-  gasEstimate: quantity.nullable(),
-  preflight: z.enum([
-    'insufficient-balance',
-    'insufficient-avax-for-gas',
-    'gas-estimated',
-    'gas-estimate-unavailable',
-  ]),
-})
+const avalancheSwapPlanSchema = z
+  .strictObject({
+    chainId: z.literal(43114),
+    from: evmAddress,
+    to: evmAddress,
+    value: quantity,
+    data: hexData,
+    kind: z.literal('avalanche-swap'),
+    tokenIn: z.enum(['AVAX', 'WAVAX']),
+    tokenOut: z.enum(AVALANCHE_SWAP_OUTPUTS),
+    fee: z.literal(AVALANCHE_POOL_FEES).optional(),
+    amountIn: positiveUnits,
+    expectedOut: positiveUnits,
+    minOut: positiveUnits,
+    slippageBps: z.number().int().min(0).max(500),
+    deadline: unixSeconds,
+    balance: units,
+    blockNumber: quantity,
+    gasPrice: quantity,
+    gasEstimate: quantity.nullable(),
+    preflight: z.enum([
+      'insufficient-balance',
+      'insufficient-avax-for-gas',
+      'gas-estimated',
+      'gas-estimate-unavailable',
+    ]),
+  })
+  .refine((p) => p.fee !== undefined || p.tokenOut === 'USDC', {
+    path: ['fee'],
+    message: 'Missing swap fee tier',
+  })
 
 const approvalSchema = z.strictObject({
   chainId: z.literal(43114),
@@ -485,6 +510,7 @@ const avalancheAavePlanSchema = z
     data: hexData,
     kind: z.literal('avalanche-aave'),
     operation: z.enum(['supply', 'withdraw', 'borrow', 'repay']),
+    withdrawAll: z.literal(true).optional(),
     asset: z.enum(['USDC', 'WAVAX']),
     token: evmAddress,
     decimals: z.union([z.literal(6), z.literal(18)]),
@@ -508,6 +534,16 @@ const avalancheAavePlanSchema = z
     estimatedHealthFloor: decimal.nullable().optional(),
   })
   .superRefine((plan, ctx) => {
+    if (
+      plan.withdrawAll &&
+      (plan.operation !== 'withdraw' ||
+        plan.amount !== plan.balance ||
+        plan.balanceKind !== 'supplied' ||
+        plan.approval !== null ||
+        plan.approvalReset !== null ||
+        plan.preflight !== 'balance-and-risk-checked')
+    )
+      fail(ctx, 'full withdrawal', ['withdrawAll'])
     if (plan.operation === 'repay' && plan.variableDebt === undefined)
       fail(ctx, 'variable debt', ['variableDebt'])
     if (plan.operation === 'supply' || plan.operation === 'repay') {
@@ -646,6 +682,7 @@ export const walletUiReplySchema = z
 export const walletOpenRequestSchema = z
   .strictObject({
     event: z.literal('wallet_open'),
+    avalancheActions: z.literal(1).optional(),
     uiVersion: z.literal(WALLET_UI_VERSION),
     storageVersion: z.literal(STORAGE_VERSION),
     session: uuid,
@@ -657,6 +694,8 @@ export const walletOpenRequestSchema = z
   })
   .superRefine((request, ctx) => {
     const avalanche = request.chain === 'avalanche'
+    if (!avalanche && request.avalancheActions !== undefined)
+      fail(ctx, 'avalanche actions', ['avalancheActions'])
     if (avalanche !== (request.evm_address !== undefined))
       fail(ctx, 'evm address', ['evm_address'])
   })

@@ -186,6 +186,7 @@ export const BASIS_POINTS = 10_000n
 
 export const AaveATokens = {
   USDC: '0x625E7708f30cA75bfd92586e17077590C60eb4cD',
+  WAVAX: '0x6d80113e533a2C0fe82EaBD35f1875DcEA89Ea97',
 } as const satisfies Record<string, EvmAddress>
 
 export const AAVE_REFERRAL_CODE = 0
@@ -195,11 +196,13 @@ export const AVAX_TOKEN: TokenRef = TokenDictionary.avalanche.AVAX
 export const ERC20_TOKENS: Erc20Token[] = [
   TokenDictionary.avalanche.USDC,
   TokenDictionary.avalanche.WAVAX,
+  TokenDictionary.avalanche.USDT,
+  TokenDictionary.avalanche['WETH.e'],
+  TokenDictionary.avalanche['BTC.b'],
 ]
 
 export const KNOWN_CONTRACTS: EvmAddress[] = [
-  AvalancheAddresses.USDC,
-  AvalancheAddresses.WAVAX,
+  ...ERC20_TOKENS.map((token) => token.id),
   AvalancheAddresses.aavePool,
   AvalancheAddresses.swapRouter,
 ]

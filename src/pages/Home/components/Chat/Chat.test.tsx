@@ -348,7 +348,9 @@ describe('Chat', () => {
         session: chatId,
         chain,
         uiVersion: 1,
-        ...(chain === 'avalanche' ? { evm_address: addresses.avalanche } : {}),
+        ...(chain === 'avalanche'
+          ? { evm_address: addresses.avalanche, avalancheActions: 1 }
+          : {}),
       }
       expect(post).toHaveBeenCalledExactlyOnceWith(ApiRoutes.chat, body, {
         signal: expect.any(AbortSignal),

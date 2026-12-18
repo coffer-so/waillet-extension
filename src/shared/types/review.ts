@@ -37,7 +37,7 @@ export type EvmTransactionRequest = {
   nonce?: number
 }
 export type Effect =
-  | { type: 'balance'; token: TokenRef; delta: bigint }
+  | { type: 'balance'; token: TokenRef; delta: bigint; all?: boolean }
   | {
       type: 'approval'
       token: TokenRef

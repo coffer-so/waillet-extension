@@ -4,13 +4,19 @@ import {
   hexToBigInt,
   isAddress,
   isAddressEqual,
+  maxUint256,
   parseAbi,
   zeroAddress,
 } from 'viem'
 import type { Hex } from 'viem'
 
 import { AVALANCHE_CHAIN_ID } from '@/shared/config/chains'
-import { AvalancheAddresses, TokenDictionary } from '@/shared/constants/tokens'
+import {
+  AVALANCHE_POOL_FEES,
+  AVALANCHE_SWAP_OUTPUTS,
+  AvalancheAddresses,
+  TokenDictionary,
+} from '@/shared/constants/tokens'
 import type {
   AvalancheAavePlan,
   AvalancheApproval,
@@ -33,6 +39,7 @@ import {
   SWAP_ROUTER_ABI,
   UNISWAP_POOL_FEE,
 } from './constants'
+import { bindWithdrawal, withdrawalProblem } from './withdrawal'
 
 export class AvalanchePlanMismatchError extends Error {
   override name = 'AvalanchePlanMismatchError'
@@ -51,14 +58,15 @@ export type AvalanchePlanIntent =
   | {
       kind: 'avalanche-swap'
       tokenIn: 'AVAX' | 'WAVAX'
-      amount: bigint
+      tokenOut: AvalancheSwapPlan['tokenOut']
+      amount: bigint | { shareBps: number }
       slippageBps: number
     }
   | {
       kind: 'avalanche-aave'
       operation: AvalancheAavePlan['operation']
       asset: AvalancheAavePlan['asset']
-      amount: bigint
+      amount: bigint | 'all'
     }
 
 type PlanCheck =
@@ -73,6 +81,10 @@ type PlanCheck =
   | {
       kind: 'swap'
       native: boolean
+      output: EvmAddress
+      fee: number
+      compareTiers: boolean
+      shareBps: number | null
       owner: EvmAddress
       amount: bigint
       expectedOut: bigint
@@ -203,8 +215,12 @@ const verifySend = (
   return [request]
 }
 
-const minimumOut = (expected: bigint, slippageBps: number) =>
-  (expected * (BASIS_POINTS - BigInt(slippageBps))) / BASIS_POINTS
+// Round up to the nearest token unit so a small quote never authorizes
+// more slippage than requested. Older USDC-only replies rounded down.
+const minimumOut = (expected: bigint, slippageBps: number, legacy: boolean) => {
+  const scaled = expected * (BASIS_POINTS - BigInt(slippageBps))
+  return (scaled + (legacy ? 0n : BASIS_POINTS - 1n)) / BASIS_POINTS
+}
 
 // Uniswap V3 on Avalanche C-Chain. Never take the quote target from a plan.
 const QUOTER_V2 = '0xbe0F5544EC67e9B3b2D979aaA43f18Fd87E6257F'
@@ -213,6 +229,21 @@ const QUOTER_ABI = parseAbi([
 ])
 const MAX_QUOTE_DRIFT_BPS = 25n
 const SWAP_LIFETIME_SECONDS = 120
+const NATIVE_RESERVE = 20_000_000_000_000_000n
+
+// Fractional instructions refer to spendable funds. Check against the server's
+// snapshot at display time and again against the wallet's own RPC before signing.
+const relativeInput = (balance: bigint, native: boolean, shareBps: number) => {
+  const spendable = native ? balance - NATIVE_RESERVE : balance
+  if (
+    !Number.isInteger(shareBps) ||
+    shareBps <= 0 ||
+    shareBps > 10000 ||
+    spendable <= 0n
+  )
+    return 0n
+  return (spendable * BigInt(shareBps)) / BASIS_POINTS
+}
 
 const verifySwap = (
   plan: AvalancheSwapPlan,
@@ -226,9 +257,19 @@ const verifySwap = (
     'owner'
   )
   ensure(
-    intent.tokenIn === plan.tokenIn && plan.tokenOut === 'USDC',
+    intent.tokenIn === plan.tokenIn &&
+      intent.tokenOut === plan.tokenOut &&
+      AVALANCHE_SWAP_OUTPUTS.includes(plan.tokenOut),
     'intentAsset'
   )
+  ensure(
+    plan.fee === undefined
+      ? plan.tokenOut === 'USDC'
+      : AVALANCHE_POOL_FEES.includes(plan.fee),
+    'fee'
+  )
+  const fee = plan.fee ?? UNISWAP_POOL_FEE
+  const output = TokenDictionary.avalanche[plan.tokenOut].id
   ensure(
     intent.slippageBps === plan.slippageBps &&
       Number.isInteger(plan.slippageBps) &&
@@ -238,15 +279,21 @@ const verifySwap = (
   )
   ensure(Number.isSafeInteger(plan.deadline) && plan.deadline > 0, 'deadline')
   const amountIn = BigInt(plan.amountIn)
-  ensure(intent.amount === amountIn && amountIn > 0n, 'intentAmount')
+  const native = plan.tokenIn === 'AVAX'
+  const intended =
+    typeof intent.amount === 'bigint'
+      ? intent.amount
+      : relativeInput(BigInt(plan.balance), native, intent.amount.shareBps)
+  ensure(intended === amountIn && amountIn > 0n, 'intentAmount')
   ensure(same(plan.to, AvalancheAddresses.swapRouter), 'to')
   const expectedOut = BigInt(plan.expectedOut)
   const minOut = BigInt(plan.minOut)
   ensure(
-    minOut > 0n && minOut === minimumOut(expectedOut, plan.slippageBps),
+    minOut > 0n &&
+      minOut ===
+        minimumOut(expectedOut, plan.slippageBps, plan.fee === undefined),
     'minOut'
   )
-  const native = plan.tokenIn === 'AVAX'
   ensure(quantity(plan.value) === (native ? amountIn : 0n), 'value')
   const swap = encodeFunctionData({
     abi: SWAP_ROUTER_ABI,
@@ -254,8 +301,8 @@ const verifySwap = (
     args: [
       {
         tokenIn: AvalancheAddresses.WAVAX,
-        tokenOut: AvalancheAddresses.USDC,
-        fee: UNISWAP_POOL_FEE,
+        tokenOut: output,
+        fee,
         recipient: owner,
         amountIn,
         amountOutMinimum: minOut,
@@ -277,6 +324,11 @@ const verifySwap = (
     Object.freeze({
       kind: 'swap',
       native,
+      output,
+      fee,
+      compareTiers: plan.fee !== undefined,
+      shareBps:
+        typeof intent.amount === 'bigint' ? null : intent.amount.shareBps,
       owner,
       amount: amountIn,
       expectedOut,
@@ -304,7 +356,7 @@ const aaveCall = (
     return encodeFunctionData({
       abi: AAVE_POOL_ABI,
       functionName: 'withdraw',
-      args: [token, amount, owner],
+      args: [token, plan.withdrawAll ? maxUint256 : amount, owner],
     })
   if (plan.operation === 'borrow')
     return encodeFunctionData({
@@ -349,7 +401,25 @@ const verifyAave = (
   ensure(intent.operation === plan.operation, 'intentOperation')
   ensure(intent.asset === plan.asset, 'intentAsset')
   const amount = BigInt(plan.amount)
-  ensure(intent.amount === amount, 'intentAmount')
+  ensure(amount > 0n && amount <= (1n << 128n) - 1n, 'intentAmount')
+  if (intent.amount === 'all') {
+    ensure(
+      plan.withdrawAll === true &&
+        plan.operation === 'withdraw' &&
+        plan.amount === plan.balance,
+      'withdrawAll'
+    )
+  } else {
+    ensure(!plan.withdrawAll && intent.amount === amount, 'intentAmount')
+  }
+  if (plan.operation === 'withdraw') {
+    ensure(
+      plan.balanceKind === 'supplied' &&
+        amount <= BigInt(plan.balance) &&
+        plan.preflight === 'balance-and-risk-checked',
+      'withdrawBalance'
+    )
+  }
   const pinned = PinnedTokens[plan.asset]
   ensure(plan.decimals === pinned.decimals, 'decimals')
   ensure(same(plan.token, pinned.id), 'token')
@@ -365,9 +435,22 @@ const verifyAave = (
     steps.includes('approvalReset') === (plan.approvalReset !== null),
     'steps'
   )
-  ensure(steps[steps.length - 1] === 'plan', 'steps')
+  ensure(
+    steps[steps.length - 1] === 'plan' && new Set(steps).size === steps.length,
+    'steps'
+  )
   return steps.map((step) => {
-    if (step === 'plan') return toRequest(source, plan)
+    if (step === 'plan') {
+      const request = toRequest({ ...source }, plan)
+      return plan.operation === 'withdraw'
+        ? bindWithdrawal(request, {
+            owner,
+            asset: plan.asset,
+            amount,
+            all: plan.withdrawAll === true,
+          })
+        : request
+    }
     const approval = plan[step]
     ensure(approval !== null, 'steps')
     verifyApproval(approval, owner, token, step === 'approval' ? amount : 0n)
@@ -443,11 +526,16 @@ const withinQuoteDrift = (planned: bigint, current: bigint) => {
   )
 }
 
-const swapProblem = async (
-  check: Extract<PlanCheck, { kind: 'swap' }>,
-  client: AvalancheClient
-): Promise<string | null> => {
-  if (!currentDeadline(check.deadline)) return 'planQuoteExpired'
+type SwapCheck = Extract<PlanCheck, { kind: 'swap' }>
+
+const MIN_SQRT_RATIO = 4295128739n
+const MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342n
+
+const quoteTier = async (
+  check: SwapCheck,
+  client: AvalancheClient,
+  fee: number
+): Promise<bigint | null> => {
   const quote = await client
     .simulateContract({
       address: QUOTER_V2,
@@ -456,35 +544,85 @@ const swapProblem = async (
       args: [
         {
           tokenIn: AvalancheAddresses.WAVAX,
-          tokenOut: AvalancheAddresses.USDC,
+          tokenOut: check.output,
           amountIn: check.amount,
-          fee: UNISWAP_POOL_FEE,
+          fee,
           sqrtPriceLimitX96: 0n,
         },
       ],
       blockTag: 'latest',
     })
     .catch(() => null)
-  if (!quote?.result || quote.result.length !== 4) return 'planQuoteUnavailable'
+  if (!quote?.result || quote.result.length !== 4) return null
   const [amount, sqrtAfter, ticks, gas] = quote.result
-  // WAVAX sorts before USDC. At the lower price bound the input may only
-  // be partially spent, which is not the exact-input swap being reviewed.
+  // At the router's price limit the pool may spend just part of the input.
+  // Token ordering sets the limit direction, including bridged outputs.
+  const zeroForOne = BigInt(AvalancheAddresses.WAVAX) < BigInt(check.output)
   if (
     typeof amount !== 'bigint' ||
     amount <= 0n ||
     typeof sqrtAfter !== 'bigint' ||
-    sqrtAfter <= 4_295_128_740n ||
+    sqrtAfter <= MIN_SQRT_RATIO ||
+    sqrtAfter >= MAX_SQRT_RATIO ||
+    (zeroForOne
+      ? sqrtAfter === MIN_SQRT_RATIO + 1n
+      : sqrtAfter === MAX_SQRT_RATIO - 1n) ||
     !Number.isInteger(ticks) ||
     ticks < 0 ||
     ticks > 0xffffffff ||
     typeof gas !== 'bigint' ||
     gas <= 0n
   )
-    return 'planQuoteUnavailable'
+    return null
+  return amount
+}
+
+const checkRelativeBalance = async (
+  check: SwapCheck,
+  client: AvalancheClient
+) => {
+  if (check.shareBps === null) return true
+  const balance = await (
+    check.native
+      ? client.getBalance({ address: check.owner, blockTag: 'latest' })
+      : client.readContract({
+          address: AvalancheAddresses.WAVAX,
+          abi: ERC20_ABI,
+          functionName: 'balanceOf',
+          args: [check.owner],
+          blockTag: 'latest',
+        })
+  ).catch(() => null)
+  return (
+    typeof balance === 'bigint' &&
+    relativeInput(balance, check.native, check.shareBps) === check.amount
+  )
+}
+
+const swapProblem = async (
+  check: SwapCheck,
+  client: AvalancheClient
+): Promise<string | null> => {
+  if (!currentDeadline(check.deadline)) return 'planQuoteExpired'
+  const tiers = check.compareTiers ? AVALANCHE_POOL_FEES : [check.fee]
+  const [matchesBalance, quotes] = await Promise.all([
+    checkRelativeBalance(check, client),
+    Promise.all(tiers.map((fee) => quoteTier(check, client, fee))),
+  ])
+  if (!matchesBalance) return 'planSwapBalanceChanged'
+  const amount = quotes[tiers.findIndex((fee) => fee === check.fee)]
+  if (!amount) return 'planQuoteUnavailable'
   if (
+    quotes.some(
+      (other) =>
+        other !== null && other > amount && !withinQuoteDrift(amount, other)
+    ) ||
     amount < check.minOut ||
     !withinQuoteDrift(check.expectedOut, amount) ||
-    !withinQuoteDrift(check.minOut, minimumOut(amount, check.slippageBps))
+    !withinQuoteDrift(
+      check.minOut,
+      minimumOut(amount, check.slippageBps, !check.compareTiers)
+    )
   )
     return 'planQuoteMismatch'
   if (check.native)
@@ -505,7 +643,8 @@ const swapProblem = async (
 
 export const checkAvalanchePlan = async (
   request: SignRequest,
-  client: AvalancheClient
+  client: AvalancheClient,
+  owner: EvmAddress
 ): Promise<string | null> => {
   const check = planChecks.get(request)
   if (!check) {
@@ -516,12 +655,13 @@ export const checkAvalanchePlan = async (
       same(request.transaction.to, AvalancheAddresses.swapRouter)
     )
       return 'planQuoteUnavailable'
-    return null
+    return withdrawalProblem(request, client, owner)
   }
   if (check.kind === 'nativeRecipient')
     return hasCode(await client.getCode({ address: check.recipient }))
       ? 'planRecipientContract'
       : null
   if (check.kind === 'token') return tokenProblem(check, client)
+  if (!owner || !same(owner, check.owner)) return 'swapToAnotherAccount'
   return swapProblem(check, client)
 }

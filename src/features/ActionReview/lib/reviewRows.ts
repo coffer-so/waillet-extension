@@ -1,5 +1,6 @@
 import { ChainDictionary } from '@/shared/config/chains'
 import type { Effect, Review } from '@/shared/types/review'
+import { formatRawAmount } from '@/shared/utils/amount'
 import { formatSignedDelta, formatTokenAmount } from '@/shared/utils/format'
 
 import { KnownContractDictionary, ReviewCopyDictionary } from '../constants'
@@ -48,11 +49,13 @@ const balanceRow = (effect: BalanceEffect): ReviewRow => ({
     effect.delta < 0n
       ? ReviewCopyDictionary.youSend
       : ReviewCopyDictionary.youReceive,
-  value: formatSignedDelta(
-    effect.delta,
-    effect.token.decimals,
-    effect.token.symbol
-  ),
+  value: effect.all
+    ? `All · ${effect.delta > 0n ? '+' : ''}${formatRawAmount(effect.delta, effect.token.decimals)} ${effect.token.symbol}`
+    : formatSignedDelta(
+        effect.delta,
+        effect.token.decimals,
+        effect.token.symbol
+      ),
   tone: balanceTone(effect),
 })
 

@@ -20,6 +20,7 @@ import type {
 import { assertAvalancheMainnet, getAvalancheClient } from './client'
 import type { AvalancheClient } from './client'
 import {
+  AAVE_POOL_ABI,
   AVAX_TOKEN,
   KNOWN_CONTRACTS,
   UNLIMITED_APPROVAL_FLOOR,
@@ -32,6 +33,7 @@ import { parseEvmTypedData } from './typedData'
 import type { EvmTypedData } from './typedData'
 import type { DecodedCall, PoolCall, SwapCall, TokenCall } from './types'
 import { checkedLocalMint, POSITION_MANAGER_ABI } from './uniswapLiquidity'
+import { matchesWithdrawal, withdrawalEffects } from './withdrawal'
 
 type Assessment = {
   effects: Effect[]
@@ -290,10 +292,32 @@ const reviewTransaction = async (
     counterparty: to,
     undeterminedReason: null,
   }
+  const effects = withdrawalEffects(request)
+  const withdrawal: Assessment | null = effects && {
+    effects,
+    warnings: [],
+    counterparty: to,
+    undeterminedReason: null,
+  }
   const [assessment, callable, balance, nonce, fees] = await Promise.all([
-    deposit ?? assessTransaction(transaction, value, owner),
+    withdrawal ?? deposit ?? assessTransaction(transaction, value, owner),
     succeeds(async () => {
       const result = await client.call(call)
+      if (withdrawal) {
+        if (
+          !result.data ||
+          !matchesWithdrawal(
+            request,
+            decodeFunctionResult({
+              abi: AAVE_POOL_ABI,
+              functionName: 'withdraw',
+              data: result.data,
+            })
+          )
+        )
+          throw new Error('Aave withdrawal changed')
+        return
+      }
       if (!mint) return
       if (!result.data) throw new Error('Empty mint result')
       const [, liquidity, a, b] = decodeFunctionResult({
@@ -332,7 +356,20 @@ const reviewTransaction = async (
       undeterminedReason: assessment.undeterminedReason,
     }
   const fee = gas * fees.maxFeePerGas
-  if (balance < value + fee) warnings.push('insufficientGas')
+  if (balance < value + fee) {
+    warnings.push('insufficientGas')
+    if (
+      request.source.type === 'agent' &&
+      (withdrawal !== null || isAddressEqual(to, AvalancheAddresses.swapRouter))
+    )
+      return {
+        ...base,
+        status: 'wouldFail',
+        warnings,
+        fee: { ...AVAX_TOKEN, raw: fee },
+        undeterminedReason: 'planBalanceTooLow',
+      }
+  }
   if (mint && checkedLocalMint(request, owner) !== mint)
     return refusePlan(request, 'planQuoteExpired')
   reviewStamps.set(request, {
@@ -431,7 +468,7 @@ export const reviewEvmRequest = async (
   if (request.kind === 'evm.transaction') {
     const client = getAvalancheClient()
     await assertAvalancheMainnet(client)
-    const problem = await checkAvalanchePlan(request, client)
+    const problem = await checkAvalanchePlan(request, client, owner)
     if (problem) return refusePlan(request, problem)
     return reviewTransaction(request, request.transaction, owner)
   }

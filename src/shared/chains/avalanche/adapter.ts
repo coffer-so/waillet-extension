@@ -60,7 +60,7 @@ const execute = async (
     await assertFresh(account.address, stamp)
     if (
       typeof checkedLocalMint(request, account.address) === 'string' ||
-      (await checkAvalanchePlan(request, getAvalancheClient()))
+      (await checkAvalanchePlan(request, getAvalancheClient(), account.address))
     )
       throw new StaleReviewError()
     await assertUnlocked()

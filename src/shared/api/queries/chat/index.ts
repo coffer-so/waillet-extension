@@ -98,7 +98,14 @@ export const createChatMessage = async (params: ChatMessageParams) => {
   const message = validateChatMessage(params.message)
   const body =
     chain === 'avalanche'
-      ? { session, message, chain, evm_address, uiVersion: WALLET_UI_VERSION }
+      ? {
+          session,
+          message,
+          chain,
+          evm_address,
+          avalancheActions: 1,
+          uiVersion: WALLET_UI_VERSION,
+        }
       : { session, message, chain, uiVersion: WALLET_UI_VERSION }
   const data = await postChat(body, params.signal)
   return parseWalletUiReply(data, { session, chain, account, kind: 'message' })
@@ -114,7 +121,10 @@ export const createWalletOpen = async (params: WalletOpenParams) => {
     chain,
     locale,
   }
-  const body = chain === 'avalanche' ? { ...base, evm_address: account } : base
+  const body =
+    chain === 'avalanche'
+      ? { ...base, evm_address: account, avalancheActions: 1 }
+      : base
   const data = await postChat(body)
   return parseWalletUiReply(data, { session, chain, account, kind: 'open' })
 }

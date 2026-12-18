@@ -1,7 +1,7 @@
 import { verifyAvalanchePlan } from '@/shared/chains/avalanche/plans'
 import type { AvalanchePlanIntent } from '@/shared/chains/avalanche/plans'
 import { verifyTransferPlan } from '@/shared/chains/solana/transferPlan'
-import { SolanaMints } from '@/shared/constants/tokens'
+import { SolanaMints, TokenDictionary } from '@/shared/constants/tokens'
 import type {
   AvalancheAavePlan,
   AvalanchePlan,
@@ -14,7 +14,7 @@ import type {
 } from '@/shared/lib/walletUi'
 import type { WalletAddresses } from '@/shared/types/chain'
 import type { RequestSource, SignRequest } from '@/shared/types/review'
-import { parseDecimalAmount } from '@/shared/utils/amount'
+import { formatRawAmount, parseDecimalAmount } from '@/shared/utils/amount'
 import { shortenAddress } from '@/shared/utils/format'
 
 import type {
@@ -138,15 +138,15 @@ const avalancheSendRows = (plan: AvalancheSendPlan): SummaryRow[] => [
 const swapRows = (plan: AvalancheSwapPlan): SummaryRow[] => [
   {
     label: RowDictionary.youPay,
-    value: `${formatRawToken(plan.amountIn, 18)} ${plan.tokenIn}`,
+    value: `${formatRawAmount(BigInt(plan.amountIn), 18)} ${plan.tokenIn}`,
   },
   {
     label: RowDictionary.expected,
-    value: `${formatRawToken(plan.expectedOut, 6)} USDC`,
+    value: `${formatRawAmount(BigInt(plan.expectedOut), TokenDictionary.avalanche[plan.tokenOut].decimals)} ${plan.tokenOut}`,
   },
   {
     label: RowDictionary.minimum,
-    value: `${formatRawToken(plan.minOut, 6)} USDC`,
+    value: `${formatRawAmount(BigInt(plan.minOut), TokenDictionary.avalanche[plan.tokenOut].decimals)} ${plan.tokenOut}`,
   },
   { label: RowDictionary.slippage, value: formatBps(plan.slippageBps) },
   { label: RowDictionary.deadline, value: formatUnixTime(plan.deadline) },
@@ -154,13 +154,18 @@ const swapRows = (plan: AvalancheSwapPlan): SummaryRow[] => [
 
 const aaveRows = (plan: AvalancheAavePlan): SummaryRow[] => [
   {
-    label: RowDictionary.amount,
-    value: `${formatRawToken(plan.amount, plan.decimals)} ${plan.asset}`,
+    label: plan.withdrawAll ? 'Full position' : RowDictionary.amount,
+    value: `${formatRawAmount(BigInt(plan.amount), plan.decimals)} ${plan.asset}`,
   },
-  {
-    label: RowDictionary.balance,
-    value: `${formatRawToken(plan.balance, plan.decimals)} ${plan.asset}`,
-  },
+  ...(plan.withdrawAll
+    ? []
+    : [
+        {
+          label:
+            plan.operation === 'withdraw' ? 'Supplied' : RowDictionary.balance,
+          value: `${formatRawAmount(BigInt(plan.balance), plan.decimals)} ${plan.asset}`,
+        },
+      ]),
 ]
 
 const describePlan = (plan: SolanaSendPlan | AvalanchePlan) => {
@@ -183,7 +188,9 @@ const describePlan = (plan: SolanaSendPlan | AvalanchePlan) => {
       risk: null,
     }
   return {
-    title: AaveOperationDictionary[plan.operation],
+    title: plan.withdrawAll
+      ? 'Withdraw all from Aave'
+      : AaveOperationDictionary[plan.operation],
     rows: aaveRows(plan),
     risk: plan.risk,
   }
@@ -263,11 +270,16 @@ const avalancheIntent = (
   }
   if (plan.kind === 'avalanche-swap') {
     const intent = parseSwapIntent(message)
-    const amount = intent ? scaled(intent.amount, 18) : null
-    return intent && amount !== null
+    if (!intent) return null
+    const amount =
+      intent.shareBps === undefined
+        ? scaled(intent.amount, 18)
+        : { shareBps: intent.shareBps }
+    return amount !== null
       ? {
           kind: plan.kind,
           tokenIn: intent.tokenIn,
+          tokenOut: intent.tokenOut,
           amount,
           slippageBps: intent.slippageBps,
         }
@@ -275,7 +287,9 @@ const avalancheIntent = (
   }
   const intent = parseAaveIntent(message)
   const amount = intent
-    ? scaled(intent.amount, AaveDecimalsDictionary[intent.asset])
+    ? intent.amount === 'all'
+      ? 'all'
+      : scaled(intent.amount, AaveDecimalsDictionary[intent.asset])
     : null
   return intent && amount !== null
     ? {

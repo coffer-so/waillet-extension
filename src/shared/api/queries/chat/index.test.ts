@@ -65,6 +65,7 @@ describe('createChatMessage', () => {
       message: 'supply 1 USDC',
       chain: 'avalanche',
       evm_address: TEST_ADDRESSES.avalanche,
+      avalancheActions: 1,
       uiVersion: WALLET_UI_VERSION,
     })
   })

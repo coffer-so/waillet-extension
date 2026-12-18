@@ -12,6 +12,7 @@ import {
 import { createRpcMock } from './rpcMock'
 import type { RpcHandler } from './rpcMock'
 
+const owner = '0x1111111111111111111111111111111111111111'
 const now = 1_700_000_000_000
 const amount = 10n ** 18n
 const quoted = 20_000_000n
@@ -31,6 +32,7 @@ const swap = (plan = makePlan()) => {
     {
       kind: 'avalanche-swap',
       tokenIn: plan.tokenIn,
+      tokenOut: plan.tokenOut,
       amount,
       slippageBps: plan.slippageBps,
     },
@@ -71,7 +73,7 @@ describe('Avalanche swap verification', () => {
     plan.deadline = 1
     expect(Object.isFrozen(request)).toBe(true)
     expect(Object.isFrozen(request.transaction)).toBe(true)
-    expect(await checkAvalanchePlan(request, client)).toBeNull()
+    expect(await checkAvalanchePlan(request, client, owner)).toBeNull()
     expect(calls).toHaveLength(1)
     const { to, data } = calls[0]?.params[0] as { to: string; data: string }
     expect(to.toLowerCase()).toBe('0xbe0f5544ec67e9b3b2d979aaa43f18fd87e6257f')
@@ -84,7 +86,7 @@ describe('Avalanche swap verification', () => {
         '0'.repeat(64)
     )
     expect(calls[0]?.params[1]).toBe('latest')
-    expect(await checkAvalanchePlan({ ...request }, client)).toBe(
+    expect(await checkAvalanchePlan({ ...request }, client, owner)).toBe(
       'planQuoteUnavailable'
     )
   })
@@ -97,9 +99,9 @@ describe('Avalanche swap verification', () => {
           return result()
         return allowance === null ? '0x' : numberToHex(allowance, { size: 32 })
       })
-      expect(await checkAvalanchePlan(swap(makePlan(true)), client)).toBe(
-        allowance === amount ? null : 'planAllowanceMissing'
-      )
+      expect(
+        await checkAvalanchePlan(swap(makePlan(true)), client, owner)
+      ).toBe(allowance === amount ? null : 'planAllowanceMissing')
       expect(calls).toHaveLength(2)
       const { to, data } = calls[1]?.params[0] as { to: string; data: string }
       expect(to.toLowerCase()).toBe(
@@ -123,9 +125,9 @@ describe('Avalanche swap verification', () => {
           : numberToHex(amount, { size: 32 })
       )
       const request = swap(makePlan(wrapped))
-      expect(await checkAvalanchePlan(request, client)).toBeNull()
+      expect(await checkAvalanchePlan(request, client, owner)).toBeNull()
       out += 100_000n
-      expect(await checkAvalanchePlan(request, client)).toBe(
+      expect(await checkAvalanchePlan(request, client, owner)).toBe(
         'planQuoteMismatch'
       )
     }
@@ -140,7 +142,7 @@ describe('Avalanche swap verification', () => {
     'checks a 25 bps bound against a live quote of %s',
     async (out, reason) => {
       expect(
-        await checkAvalanchePlan(swap(), mock(() => result(out)).client)
+        await checkAvalanchePlan(swap(), mock(() => result(out)).client, owner)
       ).toBe(reason)
     }
   )
@@ -153,9 +155,9 @@ describe('Avalanche swap verification', () => {
   ])(
     'rejects missing, zero, partial and malformed quote results',
     async (reply) => {
-      expect(await checkAvalanchePlan(swap(), mock(() => reply).client)).toBe(
-        'planQuoteUnavailable'
-      )
+      expect(
+        await checkAvalanchePlan(swap(), mock(() => reply).client, owner)
+      ).toBe('planQuoteUnavailable')
     }
   )
 
@@ -165,7 +167,9 @@ describe('Avalanche swap verification', () => {
       const request = swap()
       vi.mocked(Date.now).mockReturnValue(time)
       const { client, calls } = mock(() => result())
-      expect(await checkAvalanchePlan(request, client)).toBe('planQuoteExpired')
+      expect(await checkAvalanchePlan(request, client, owner)).toBe(
+        'planQuoteExpired'
+      )
       expect(calls).toHaveLength(0)
     }
   )
@@ -175,7 +179,9 @@ describe('Avalanche swap verification', () => {
       vi.mocked(Date.now).mockReturnValue(now + 120000)
       return result()
     })
-    expect(await checkAvalanchePlan(swap(), client)).toBe('planQuoteExpired')
+    expect(await checkAvalanchePlan(swap(), client, owner)).toBe(
+      'planQuoteExpired'
+    )
   })
 
   it.each([

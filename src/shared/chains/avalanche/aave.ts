@@ -16,6 +16,7 @@ import {
   InsufficientBalanceError,
   parseIntentAmount,
 } from './transfer'
+import { bindWithdrawal } from './withdrawal'
 
 type AaveIntent = Extract<ActionIntent, { op: 'aaveSupply' | 'aaveWithdraw' }>
 
@@ -71,16 +72,20 @@ const buildWithdraw = async (
   owner: EvmAddress
 ): Promise<SignRequest[]> => {
   const supplied = await readTokenBalance(AaveATokens.USDC, owner)
-  if (supplied < amount) throw new InsufficientBalanceError(`a${USDC.symbol}`)
+  if (supplied < amount || amount >= 1n << 128n)
+    throw new InsufficientBalanceError(`a${USDC.symbol}`)
   return [
-    evmTransactionRequest({
-      to: AvalancheAddresses.aavePool,
-      data: encodeFunctionData({
-        abi: AAVE_POOL_ABI,
-        functionName: 'withdraw',
-        args: [AvalancheAddresses.USDC, amount, owner],
+    bindWithdrawal(
+      evmTransactionRequest({
+        to: AvalancheAddresses.aavePool,
+        data: encodeFunctionData({
+          abi: AAVE_POOL_ABI,
+          functionName: 'withdraw',
+          args: [AvalancheAddresses.USDC, amount, owner],
+        }),
       }),
-    }),
+      { owner, asset: 'USDC', amount, all: false }
+    ),
   ]
 }
 

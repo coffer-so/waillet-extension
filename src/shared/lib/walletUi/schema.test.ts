@@ -285,6 +285,18 @@ describe('walletOpenRequestSchema', () => {
       expect(walletOpenRequestSchema.safeParse(example).success).toBe(true)
   })
 
+  it('rejects unknown Avalanche capability versions and use on other chains', () => {
+    const [solana, avalanche] = jsonSchema.$defs.walletOpenRequest.examples
+    expect(
+      walletOpenRequestSchema.safeParse({ ...solana, avalancheActions: 1 })
+        .success
+    ).toBe(false)
+    expect(
+      walletOpenRequestSchema.safeParse({ ...avalanche, avalancheActions: 2 })
+        .success
+    ).toBe(false)
+  })
+
   it('requires an EVM address only on Avalanche and rejects the zero address', () => {
     const base = {
       event: 'wallet_open',

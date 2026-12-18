@@ -47,6 +47,12 @@ export const ReasonDictionary = {
   planAccountInvalid: 'A token account in this transfer is not as expected.',
   planAccountFrozen: 'A token account in this transfer is frozen.',
   planBalanceTooLow: 'The balance is too low for this transaction.',
+  planWithdrawalChanged: 'The Aave position changed. Request a new withdrawal.',
+  planWithdrawalRisk: 'The projected Aave health factor is below 1.2.',
+  planWithdrawalUnavailable:
+    'Could not verify the Aave withdrawal on Avalanche.',
+  planSwapBalanceChanged:
+    'Could not verify the share of your balance. Refresh this swap.',
   planRecipientInvalid: 'The recipient account cannot receive this token.',
   planRecipientContract: 'The recipient is a contract, not a wallet.',
   planTokenMissing: 'The token contract was not found.',
