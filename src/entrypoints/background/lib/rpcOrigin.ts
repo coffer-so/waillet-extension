@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser'
 const RULE_ID = 1
 const RPC_DOMAINS = ['api.mainnet-beta.solana.com']
 
-export const stripRpcOrigin = () =>
+export const stripRpcOrigin = async () =>
   browser.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [RULE_ID],
     addRules: [

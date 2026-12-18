@@ -26,6 +26,10 @@ describe('background entrypoint', () => {
     stash.sweep.mockClear()
     vi.spyOn(fakeBrowser.storage.local, 'setAccessLevel').mockResolvedValue()
     vi.spyOn(fakeBrowser.sidePanel, 'setPanelBehavior').mockResolvedValue()
+    vi.spyOn(
+      fakeBrowser.declarativeNetRequest,
+      'updateSessionRules'
+    ).mockResolvedValue()
   })
 
   it('locks storage to trusted contexts and opens the side panel on click', () => {
@@ -36,6 +40,20 @@ describe('background entrypoint', () => {
     expect(fakeBrowser.sidePanel.setPanelBehavior).toHaveBeenCalledWith({
       openPanelOnActionClick: true,
     })
+    expect(
+      fakeBrowser.declarativeNetRequest.updateSessionRules
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        addRules: [
+          expect.objectContaining({
+            condition: expect.objectContaining({
+              requestDomains: ['api.mainnet-beta.solana.com'],
+              initiatorDomains: [fakeBrowser.runtime.id],
+            }),
+          }),
+        ],
+      })
+    )
   })
 
   it('answers session messages from extension pages only', async () => {
