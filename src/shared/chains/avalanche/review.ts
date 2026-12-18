@@ -40,6 +40,9 @@ const findToken = (address: string) =>
 const approvalAmount = (amount: bigint) =>
   amount >= UNLIMITED_APPROVAL_FLOOR ? 'unlimited' : amount
 
+const isOptionalQuantity = (value: string | undefined) =>
+  value === undefined || isHex(value, { strict: true })
+
 const withdrawReason = (foreign: boolean, withdrawAll: boolean) => {
   if (foreign) return 'withdrawToAnotherAccount'
   if (withdrawAll) return 'withdrawAll'
@@ -138,8 +141,7 @@ const assessTransaction = async (
   const code = known
     ? null
     : await getAvalancheClient().getCode({ address: to })
-  const contract =
-    known || (code !== undefined && code !== null && code !== '0x')
+  const contract = code !== undefined && code !== null && code !== '0x'
   return {
     effects: native,
     warnings: contract ? ['unknownContract'] : [],
@@ -167,6 +169,11 @@ const reviewTransaction = async (
   const { to, data } = transaction
   if (!isAddress(to)) throw new Error('Invalid recipient')
   if (data !== undefined && !isHex(data)) throw new Error('Invalid call data')
+  if (
+    !isOptionalQuantity(transaction.value) ||
+    !isOptionalQuantity(transaction.gas)
+  )
+    throw new Error('Invalid quantity')
   const value = transaction.value ? hexToBigInt(transaction.value as Hex) : 0n
   const call = { account: owner, to, data, value }
   const [assessment, callable, balance, nonce, fees] = await Promise.all([
@@ -269,6 +276,7 @@ export const reviewEvmRequest = async (
   request: SignRequest,
   owner: string
 ): Promise<Review> => {
+  reviewStamps.delete(request)
   if (!isAddress(owner)) throw new Error('Invalid owner')
   if (request.kind === 'evm.transaction')
     return reviewTransaction(request, request.transaction, owner)

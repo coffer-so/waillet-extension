@@ -1,14 +1,94 @@
-import type { ChainAdapter } from '@/shared/types/review'
+import { isAddressEqual } from 'viem'
 
-const notImplemented = async (): Promise<never> => {
-  throw new Error('not implemented')
+import { StaleReviewError } from '@/shared/lib/errors'
+import type { DerivedKeys, EvmAddress } from '@/shared/types/chain'
+import { REVIEW_TTL_MS } from '@/shared/types/review'
+import type {
+  ChainAdapter,
+  Confirmation,
+  ExecuteResult,
+  SignRequest,
+} from '@/shared/types/review'
+
+import { getAvalancheBalances } from './balances'
+import { assertAvalancheMainnet, getAvalancheClient } from './client'
+import { confirmEvmTransaction } from './confirm'
+import { reviewEvmRequest } from './review'
+import {
+  signEvmPersonalMessage,
+  signEvmTransaction,
+  signEvmTypedData,
+  toAvalancheAccount,
+} from './sign'
+import { reviewStamps } from './stamps'
+import { submitEvmTransaction } from './submit'
+import type { TransactionStamp } from './types'
+
+const takeStamp = (request: SignRequest) => {
+  const stamp = reviewStamps.get(request)
+  reviewStamps.delete(request)
+  if (!stamp || Date.now() - stamp.reviewedAt > REVIEW_TTL_MS)
+    throw new StaleReviewError()
+  return stamp
+}
+
+const assertFresh = async (owner: EvmAddress, stamp: TransactionStamp) => {
+  const client = getAvalancheClient()
+  await assertAvalancheMainnet(client)
+  const [nonce, fees] = await Promise.all([
+    client.getTransactionCount({ address: owner, blockTag: 'pending' }),
+    client.estimateFeesPerGas(),
+  ])
+  if (nonce !== stamp.nonce || fees.maxFeePerGas > stamp.maxFeePerGas)
+    throw new StaleReviewError()
+}
+
+const execute = async (
+  request: SignRequest,
+  keys: DerivedKeys
+): Promise<ExecuteResult> => {
+  const stamp = takeStamp(request)
+  const account = toAvalancheAccount(keys)
+  if (!isAddressEqual(account.address, stamp.owner))
+    throw new StaleReviewError()
+  if (request.kind === 'evm.transaction' && stamp.kind === 'transaction') {
+    await assertFresh(account.address, stamp)
+    const serialized = await signEvmTransaction(
+      account,
+      request.transaction,
+      stamp
+    )
+    return {
+      kind: 'evm.submitted',
+      hash: await submitEvmTransaction(serialized),
+    }
+  }
+  if (request.kind === 'evm.typedData')
+    return {
+      kind: 'signature',
+      signature: await signEvmTypedData(account, request.typedData),
+    }
+  if (request.kind === 'evm.personalSign')
+    return {
+      kind: 'signature',
+      signature: await signEvmPersonalMessage(account, request.message),
+    }
+  throw new Error('Unsupported request')
+}
+
+const confirm = async (result: ExecuteResult): Promise<Confirmation> => {
+  if (result.kind === 'evm.submitted') return confirmEvmTransaction(result.hash)
+  if (result.kind === 'signature') return 'confirmed'
+  throw new Error('Unsupported result')
 }
 
 export const avalancheAdapter: ChainAdapter = {
   chain: 'avalanche',
-  getBalances: notImplemented,
-  buildAction: notImplemented,
-  review: notImplemented,
-  execute: notImplemented,
-  confirm: notImplemented,
+  getBalances: getAvalancheBalances,
+  buildAction: async () => {
+    throw new Error('Unsupported action')
+  },
+  review: reviewEvmRequest,
+  execute,
+  confirm,
 }
