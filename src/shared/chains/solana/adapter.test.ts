@@ -2,13 +2,14 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { PublicKey, SystemProgram, VersionedTransaction } from '@solana/web3.js'
 import bs58 from 'bs58'
 
-import { StaleReviewError } from '@/shared/lib/errors'
+import { LockedError, StaleReviewError } from '@/shared/lib/errors'
 import type { SignRequest } from '@/shared/types/review'
 import { createFakeKeys, TEST_ADDRESSES } from '@/test-utils/fakes'
 
 import { solanaAdapter } from './adapter'
 import { SYSTEM_PROGRAM_ID } from './constants'
 import { fromBase64, toBase64 } from './encoding'
+import type * as SignModule from './sign'
 import { buildSignInMessage } from './signInMessage'
 import {
   accountInfo,
@@ -29,6 +30,28 @@ vi.mock('./rpc', async (importOriginal) => ({
 }))
 
 const swap = vi.hoisted(() => ({ build: vi.fn() }))
+
+const lock = vi.hoisted(() => ({ get: vi.fn() }))
+
+vi.mock('@/shared/lib/session/client', () => ({
+  session: { get: lock.get },
+}))
+
+const signer = vi.hoisted(() => ({
+  transaction: vi.fn(),
+  message: vi.fn(),
+}))
+
+vi.mock('./sign', async (importOriginal) => {
+  const actual = await importOriginal<typeof SignModule>()
+  signer.transaction.mockImplementation(actual.signSolanaTransaction)
+  signer.message.mockImplementation(actual.signSolanaMessage)
+  return {
+    ...actual,
+    signSolanaTransaction: signer.transaction,
+    signSolanaMessage: signer.message,
+  }
+})
 
 vi.mock('./cofferSwap', () => ({ buildCofferSwap: swap.build }))
 
@@ -120,12 +143,19 @@ const verifySigned = (signedTransaction: string) => {
   )
 }
 
+beforeEach(() => {
+  lock.get.mockReset()
+  lock.get.mockResolvedValue([1, 2, 3])
+  signer.transaction.mockClear()
+  signer.message.mockClear()
+})
+
 afterEach(() => {
   vi.useRealTimers()
 })
 
 describe('solanaAdapter.review', () => {
-  it('stamps a transaction review with its counterparty', async () => {
+  it('stamps a transaction review with the recipient as counterparty', async () => {
     install()
     const request = transactionRequest(false)
 
@@ -133,7 +163,7 @@ describe('solanaAdapter.review', () => {
 
     expect(review.request).toBe(request)
     expect(review.status).toBe('ok')
-    expect(review.counterparty).toBe(dappSource.origin)
+    expect(review.counterparty).toBe(recipient)
     expect(review.effects).toEqual([
       expect.objectContaining({ type: 'balance', delta: -1_000n }),
     ])
@@ -235,10 +265,12 @@ describe('solanaAdapter.execute', () => {
     const mock = install({
       isBlockhashValid: vi
         .fn()
+        .mockResolvedValueOnce({ context: { slot: 1 }, value: true })
         .mockResolvedValue({ context: { slot: 1 }, value: false }),
     })
     const request = transactionRequest(true)
-    await solanaAdapter.review(request, owner)
+    const review = await solanaAdapter.review(request, owner)
+    expect(review.status).toBe('ok')
 
     await expect(
       solanaAdapter.execute(request, createFakeKeys())
@@ -298,12 +330,74 @@ describe('solanaAdapter.execute', () => {
   it('rejects a signer that is not the fee payer', async () => {
     const mock = install()
     const request = transactionRequest(true, fixtureAddress(22))
+    const review = await solanaAdapter.review(request, owner)
+
+    expect(review.status).toBe('wouldFail')
+    expect(review.undeterminedReason).toBe('feePayerNotWallet')
+    await expect(
+      solanaAdapter.execute(request, createFakeKeys())
+    ).rejects.toBeInstanceOf(StaleReviewError)
+    expect(mock.simulateTransaction).not.toHaveBeenCalled()
+    expect(mock.sendRawTransaction).not.toHaveBeenCalled()
+  })
+
+  it('refuses a dApp transaction whose blockhash already expired and does not stamp it', async () => {
+    const mock = install({
+      isBlockhashValid: vi
+        .fn()
+        .mockResolvedValue({ context: { slot: 1 }, value: false }),
+    })
+    const request = transactionRequest(true)
+
+    const review = await solanaAdapter.review(request, owner)
+
+    expect(review.status).toBe('wouldFail')
+    expect(review.undeterminedReason).toBe('blockhashExpired')
+    mock.isBlockhashValid?.mockResolvedValue({
+      context: { slot: 1 },
+      value: true,
+    })
+    await expect(
+      solanaAdapter.execute(request, createFakeKeys())
+    ).rejects.toBeInstanceOf(StaleReviewError)
+    expect(mock.sendRawTransaction).not.toHaveBeenCalled()
+  })
+
+  it('fails closed when the wallet locks during the chain checks', async () => {
+    const valid = { context: { slot: 1 }, value: true }
+    const mock = install({
+      isBlockhashValid: vi
+        .fn()
+        .mockResolvedValueOnce(valid)
+        .mockImplementationOnce(async () => {
+          lock.get.mockResolvedValue(null)
+          return valid
+        }),
+    })
+    const request = transactionRequest(true)
     await solanaAdapter.review(request, owner)
 
     await expect(
       solanaAdapter.execute(request, createFakeKeys())
-    ).rejects.toThrow('Fee payer')
+    ).rejects.toBeInstanceOf(LockedError)
+    expect(signer.transaction).not.toHaveBeenCalled()
     expect(mock.sendRawTransaction).not.toHaveBeenCalled()
+  })
+
+  it('does not sign a message once the wallet locked', async () => {
+    install()
+    const request: SignRequest = {
+      kind: 'solana.message',
+      source: dappSource,
+      message: toBase64(new TextEncoder().encode('hello')),
+    }
+    await solanaAdapter.review(request, owner)
+    lock.get.mockResolvedValue(null)
+
+    await expect(
+      solanaAdapter.execute(request, createFakeKeys())
+    ).rejects.toBeInstanceOf(LockedError)
+    expect(signer.message).not.toHaveBeenCalled()
   })
 
   it('signs message bytes as base64', async () => {
@@ -444,6 +538,34 @@ describe('solanaAdapter.buildAction', () => {
 })
 
 describe('solanaAdapter request source', () => {
+  it('names the recipient of an agent transaction', async () => {
+    install()
+    const request: SignRequest = {
+      kind: 'solana.transaction',
+      source: agentSource,
+      transaction: transfer(),
+      submit: true,
+    }
+
+    const review = await solanaAdapter.review(request, owner)
+
+    expect(review.counterparty).toBe(recipient)
+  })
+
+  it('keeps the dApp origin when a transaction moves nothing to anyone', async () => {
+    install()
+    const request: SignRequest = {
+      kind: 'solana.transaction',
+      source: dappSource,
+      transaction: encodeTransaction(buildTransaction(owner, [])),
+      submit: false,
+    }
+
+    const review = await solanaAdapter.review(request, owner)
+
+    expect(review.counterparty).toBe(dappSource.origin)
+  })
+
   it('has no counterparty for agent requests', async () => {
     install()
     const request: SignRequest = {

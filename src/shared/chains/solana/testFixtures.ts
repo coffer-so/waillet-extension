@@ -27,6 +27,7 @@ type TokenAccountFixture = {
   amount: bigint
   delegate?: string
   delegatedAmount?: bigint
+  closeAuthority?: string
 }
 
 export const encodeTokenAccount = (fixture: TokenAccountFixture) => {
@@ -45,6 +46,13 @@ export const encodeTokenAccount = (fixture: TokenAccountFixture) => {
     true
   )
   data[TokenLayout.state] = 1
+  if (fixture.closeAuthority) {
+    view.setUint32(TokenLayout.closeAuthorityOption, 1, true)
+    data.set(
+      new PublicKey(fixture.closeAuthority).toBytes(),
+      TokenLayout.closeAuthority
+    )
+  }
   return data
 }
 

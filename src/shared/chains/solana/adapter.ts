@@ -2,6 +2,7 @@ import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import bs58 from 'bs58'
 
 import { ChainNotAllowedError, StaleReviewError } from '@/shared/lib/errors'
+import { assertUnlocked } from '@/shared/lib/session/assertUnlocked'
 import type { DerivedKeys } from '@/shared/types/chain'
 import {
   REVIEW_TTL_MS,
@@ -134,7 +135,7 @@ const reviewTransaction = async (
   owner: string,
   reviewedAt: number
 ): Promise<Review> => {
-  const { blockhash, ...review } = await reviewSolanaTransaction(
+  const { blockhash, counterparty, ...review } = await reviewSolanaTransaction(
     request.transaction,
     owner,
     getConnection()
@@ -150,7 +151,7 @@ const reviewTransaction = async (
   return {
     ...review,
     request,
-    counterparty: counterpartyOf(request),
+    counterparty: counterparty ?? counterpartyOf(request),
     reviewedAt,
   }
 }
@@ -197,6 +198,7 @@ const executeTransaction = async (
   }
   assertSigner(secretKey, address)
   const connection = await assertChainState(transaction, stamp)
+  await assertUnlocked()
   signSolanaTransaction(transaction, secretKey)
   const raw = transaction.serialize()
   if (!request.submit) {
@@ -223,11 +225,11 @@ const messageBytes = (request: SignRequest, address: string) => {
   throw new Error('Unsupported request')
 }
 
-const executeMessage = (
+const executeMessage = async (
   request: SignRequest,
   keys: DerivedKeys,
   stamp: ReviewStamp
-): ExecuteResult => {
+): Promise<ExecuteResult> => {
   const { address, secretKey } = keys.solana
   const problem = messageProblem(request, address)
   if (problem === 'signInChainNotAllowed') {
@@ -241,6 +243,7 @@ const executeMessage = (
     throw new StaleReviewError()
   }
   const bytes = messageBytes(request, address)
+  await assertUnlocked()
   return {
     kind: 'signature',
     signature: toBase64(signSolanaMessage(bytes, secretKey)),

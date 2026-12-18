@@ -66,6 +66,11 @@ const fromSimulated = (
   }
 }
 
+const allAddresses = (keys: MessageAccountKeys) =>
+  Array.from({ length: keys.length }, (_, index) =>
+    keys.get(index)?.toBase58()
+  ).filter((key): key is string => key !== undefined)
+
 const writableAddresses = (
   message: VersionedMessage,
   keys: MessageAccountKeys
@@ -111,6 +116,7 @@ export const simulateSolanaTransaction = async (
   }
   return {
     status: 'ok',
+    keys: allAddresses(keys),
     changes: addresses.map((address, index) => ({
       address,
       pre: fromAccountInfo(pre[index]),
