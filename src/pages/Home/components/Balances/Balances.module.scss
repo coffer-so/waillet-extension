@@ -1,9 +1,6 @@
 .balances {
   display: grid;
   gap: var(--space-xs);
-  flex-shrink: 0;
-  max-height: 40%;
-  overflow-y: auto;
 }
 
 .title {

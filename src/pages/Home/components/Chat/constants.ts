@@ -23,3 +23,8 @@ export type ChatEntry = {
   text: string
   href?: string
 }
+
+export type ChatDraft = {
+  id: number
+  text: string
+}

@@ -1,36 +1,21 @@
-.header {
-  display: grid;
-  gap: var(--space-lg);
-  flex-shrink: 0;
-}
+@use 'variables' as *;
 
-.bar {
+.header {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-lg);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-2xl);
-  background: var(--bg-card);
 }
 
 .logo {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
-  color: var(--accent-link);
+  color: $logo-color;
 }
 
-.identity {
+.account {
   display: flex;
   flex: 1;
-  align-items: center;
-  gap: var(--space-xs);
   min-width: 0;
-}
-
-.actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--space-xs);
 }

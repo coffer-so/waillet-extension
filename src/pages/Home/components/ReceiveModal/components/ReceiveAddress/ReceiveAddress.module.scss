@@ -1,0 +1,32 @@
+@use 'mixins' as *;
+
+.card {
+  @include surface-card;
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.chain {
+  margin: 0;
+  color: var(--text-color);
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: var(--text-small-lh);
+}
+
+.address {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+  overflow-wrap: anywhere;
+}
