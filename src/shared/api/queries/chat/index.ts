@@ -16,7 +16,7 @@ export type * from './types'
 export const MAX_MESSAGE_LENGTH = 1024
 
 export const ChatErrorDictionary = {
-  conflict: 'Chat was reset',
+  conflict: 'Chat changed. Check the latest reply before trying again.',
   quota: 'Chat limit reached. Try again later.',
   tooLong: `Message is longer than ${MAX_MESSAGE_LENGTH} characters`,
   empty: 'Message is empty',

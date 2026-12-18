@@ -15,7 +15,10 @@ import { useAgent } from '@/providers/AgentProvider'
 import { useModal } from '@/providers/ModalProvider'
 import { useNetwork } from '@/providers/NetworkProvider'
 import { useSession } from '@/providers/SessionProvider'
-import { validateChatMessage } from '@/shared/api/queries/chat'
+import {
+  ChatConflictError,
+  validateChatMessage,
+} from '@/shared/api/queries/chat'
 import { sendChatMessage } from '@/shared/api/queries/chat/sendChatMessage'
 import { getChainAdapter } from '@/shared/chains'
 import { attachLocalReview } from '@/shared/chains/localReview'
@@ -42,6 +45,8 @@ import {
 } from '../lib/createAgentTransport'
 import type { AgentTurn } from '../lib/createAgentTransport'
 import { latestTurns } from '../lib/latestTurns'
+import { sendPrefillSource } from '../lib/sendPrefill'
+import type { SendTurn } from '../lib/sendPrefill'
 
 import { useProposals } from './useProposals'
 
@@ -96,7 +101,7 @@ const turnAccount = (
 
 export const useAgentChat = () => {
   const queryClient = useQueryClient()
-  const { ensureLogin, ensureSession, setSession, history, session } =
+  const { ensureLogin, ensureSession, reloadLogin, history, session } =
     useAgent()
   const { status: sessionStatus, addresses } = useSession()
   const { activeChain, onChainChange } = useNetwork()
@@ -107,16 +112,27 @@ export const useAgentChat = () => {
   const buildersRef = useRef(new Map<string, Tracked<BuilderRecord>>())
   const building = useRef<BuilderRecord | null>(null)
   const contextRef = useRef({ activeChain, addresses, session })
+  // The last user turn that got a reply in this live view; never history.
+  const lastTurnRef = useRef<SendTurn | null>(null)
 
   const pendingRef = useRef<{ previous: AgentMessage[] } | null>(null)
+  const [conflict, setConflict] = useState<AbortSignal | null>(null)
+  const handledConflict = useRef<AbortSignal | null>(null)
 
   const transport = useMemo(
     () =>
       createAgentTransport({
-        send: (params) =>
-          sendChatMessage({ ensureSession, setSession }, params),
+        send: async (params) => {
+          try {
+            return await sendChatMessage({ ensureSession, reloadLogin }, params)
+          } catch (error) {
+            if (error instanceof ChatConflictError && params.signal)
+              setConflict(params.signal)
+            throw error
+          }
+        },
       }),
-    [ensureSession, setSession]
+    [ensureSession, reloadLogin]
   )
 
   const chat = useChat<AgentMessage>({
@@ -179,12 +195,40 @@ export const useAgentChat = () => {
     building.current = null
   }, [discard, setCardStatus])
 
+  // A login refresh in the same session returns turns this view already shows.
+  // Load server history only into a view without live turns; a new session
+  // clears the view first (see the session effect below).
   useEffect(() => {
-    setMessages((messages) => [
-      ...historyMessages(history),
-      ...messages.filter((message) => !message.id.startsWith(HISTORY_PREFIX)),
-    ])
+    setMessages((messages) => {
+      const live = messages.filter(
+        (message) => !message.id.startsWith(HISTORY_PREFIX)
+      )
+      if (live.some((message) => message.role === 'user')) return messages
+      return [...historyMessages(history), ...live]
+    })
   }, [history, setMessages])
+
+  // A 409 refreshes the same chat. Once its notice finishes streaming,
+  // replace stale local approvals and turns with the authoritative history.
+  useEffect(() => {
+    if (
+      !conflict ||
+      handledConflict.current === conflict ||
+      chat.status !== 'ready'
+    )
+      return
+    handledConflict.current = conflict
+    if (conflict.aborted) return
+    cancelCards()
+    lastTurnRef.current = null
+    setMessages((messages) => {
+      const notice = messages.at(-1)
+      const fresh = historyMessages(history)
+      return notice?.parts.some((part) => part.type === 'data-notice')
+        ? [...fresh, notice]
+        : fresh
+    })
+  }, [conflict, chat.status, history, cancelCards, setMessages])
 
   const discardTurn = useCallback(
     (reset = false) => {
@@ -194,6 +238,7 @@ export const useAgentChat = () => {
       if (reset) setMessages([])
       else if (pending) setMessages(pending.previous)
       cancelCards()
+      lastTurnRef.current = null
       setDraft(null)
       clearError()
     },
@@ -251,6 +296,8 @@ export const useAgentChat = () => {
     const startedAt = proposals.begin()
     const turnId = generateId()
     const session = contextRef.current.session
+    const previousTurn = lastTurnRef.current
+    lastTurnRef.current = null
     const isCurrent = (reply: ChatReply) => {
       const current = contextRef.current
       return (
@@ -277,6 +324,14 @@ export const useAgentChat = () => {
       extras: (reply) => {
         const current = contextRef.current.addresses
         if (!current) return []
+        const turn: SendTurn = {
+          text: message,
+          chain,
+          account,
+          session: reply.session,
+        }
+        const sendMessage = sendPrefillSource(message, turn, previousTurn)
+        lastTurnRef.current = turn
         const built = replyParts({
           balances:
             chain === 'solana'
@@ -288,6 +343,7 @@ export const useAgentChat = () => {
               : null,
           reply,
           message,
+          sendMessage,
           addresses: current,
           receivedAt: Date.now(),
           nextId: generateId,

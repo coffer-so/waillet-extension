@@ -98,4 +98,60 @@ describe('getDeviceId', () => {
       deviceId: first,
     })
   })
+
+  it('keeps an existing device id across reopen', async () => {
+    const stored = '3f2c1a7e-9b4d-4c8a-a1e2-0f6d5b7c8e9a'
+    await fakeBrowser.storage.local.set({ deviceId: stored })
+
+    expect(await getDeviceId()).toBe(stored)
+    expect(await getDeviceId()).toBe(stored)
+  })
+
+  it('replaces a malformed device id with a valid one', async () => {
+    await fakeBrowser.storage.local.set({ deviceId: 'not-a-uuid' })
+
+    const device = await getDeviceId()
+
+    expect(device).toMatch(UUID_V4)
+    expect(await fakeBrowser.storage.local.get('deviceId')).toEqual({
+      deviceId: device,
+    })
+  })
+
+  it('creates one device id when two windows start together', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    let tail: Promise<unknown> = Promise.resolve()
+    const request = vi.fn((_name: string, run: () => Promise<unknown>) => {
+      // Run callbacks one at a time, like the browser lock manager.
+      const next = tail.then(run)
+      tail = next.catch(() => undefined)
+      return next
+    })
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request },
+    })
+    try {
+      // Separate module instances stand in for the popup and the side panel.
+      vi.resetModules()
+      const popup = await import('./index')
+      vi.resetModules()
+      const panel = await import('./index')
+
+      const [first, second] = await Promise.all([
+        popup.getDeviceId(),
+        panel.getDeviceId(),
+      ])
+
+      expect(first).toMatch(UUID_V4)
+      expect(second).toBe(first)
+      expect(request).toHaveBeenCalledWith(
+        'waillet-device-id',
+        expect.any(Function)
+      )
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'locks', descriptor)
+      else Reflect.deleteProperty(navigator, 'locks')
+    }
+  })
 })

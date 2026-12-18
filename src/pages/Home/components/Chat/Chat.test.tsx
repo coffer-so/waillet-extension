@@ -250,7 +250,7 @@ afterEach(() => {
 })
 
 describe('Chat', () => {
-  it('shows only the newest 3 messages with a persistent composer', async () => {
+  it('keeps restored turns visible after the third question with a persistent composer', async () => {
     const { send } = setup({
       agent: {
         history: [
@@ -267,8 +267,8 @@ describe('Chat', () => {
     await ask('fourth question')
 
     expect(await screen.findByText('fourth question')).toBeInTheDocument()
-    expect(screen.queryByText('first question')).not.toBeInTheDocument()
-    expect(screen.queryByText('first answer')).not.toBeInTheDocument()
+    expect(screen.getByText('first question')).toBeInTheDocument()
+    expect(screen.getByText('first answer')).toBeInTheDocument()
     expect(screen.getByText('second question')).toBeInTheDocument()
     expect(screen.getByText('third question')).toBeInTheDocument()
     expect(

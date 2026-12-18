@@ -18,7 +18,7 @@ import { buildTransaction } from './buildTransaction'
 import type { AgentDataPart } from './createAgentTransport'
 import { externalBuilder } from './externalBuilder'
 import { parseCommand } from './parseCommand'
-import { parseSendIntent } from './parseIntent'
+import { sendPrefillFromText } from './sendPrefill'
 
 export const intentSummary = (intent: ActionIntent): string => {
   if (intent.op === 'swap')
@@ -53,6 +53,8 @@ type ReplyPartsInput = {
   reply: WalletUiReply
   balances?: BalancesResult | null
   message: string | null
+  // User text for the editable send form; defaults to `message`.
+  sendMessage?: string | null
   addresses: WalletAddresses
   receivedAt: number
   nextId: () => string
@@ -316,23 +318,20 @@ const builderRecord = (
   block: WalletUiBlockOf<'builder'>,
   chain: ChainId,
   message: string | null,
-  cardId: string
+  cardId: string,
+  sendMessage: string | null,
+  owner: string
 ): BuilderRecord => {
-  if (block.family === 'send') {
-    const intent = message === null ? null : parseSendIntent(message)
+  if (block.family === 'send')
     return {
       cardId,
       chain,
-      prefill: intent
-        ? {
-            recipient: intent.recipient,
-            amount: intent.amount,
-            asset: intent.asset,
-          }
-        : null,
+      prefill:
+        sendMessage === null
+          ? null
+          : sendPrefillFromText(sendMessage, chain, owner),
       intent: null,
     }
-  }
   const parsed = message ? parseCommand(message, block.family) : null
   const intent =
     parsed && parsed.family === block.family && parsed.op === block.operation
@@ -399,7 +398,14 @@ export const replyParts = (input: ReplyPartsInput): ReplyParts => {
         const cardId = `builder-${nextId()}`
         const builderChain = BuilderChainDictionary[block.family] ?? chain
         if (builderChain !== chain || message === null) break
-        const record = builderRecord(block, builderChain, message, cardId)
+        const record = builderRecord(
+          block,
+          builderChain,
+          message,
+          cardId,
+          input.sendMessage === undefined ? message : input.sendMessage,
+          addresses[builderChain]
+        )
         if (
           record.intent?.op === 'swap' &&
           ['SOL', 'USDC'].includes(record.intent.tokenIn) &&

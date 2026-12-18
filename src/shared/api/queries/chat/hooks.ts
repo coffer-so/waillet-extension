@@ -10,10 +10,10 @@ import type { SendChatParams } from './types'
 import { createReset, validateChatMessage } from './index'
 
 export const useChatMutation = () => {
-  const { ensureSession, setSession } = useAgent()
+  const { ensureSession, reloadLogin } = useAgent()
   const mutation = useMutation({
     mutationFn: (params: SendChatParams) =>
-      sendChatMessage({ ensureSession, setSession }, params),
+      sendChatMessage({ ensureSession, reloadLogin }, params),
   })
   // Keep rejected text out of React Query's mutation variables as well.
   const send: typeof mutation.mutateAsync = async (params, options) => {

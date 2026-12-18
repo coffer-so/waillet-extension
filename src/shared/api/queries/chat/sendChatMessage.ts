@@ -5,20 +5,19 @@ import type { SendChatParams } from './types'
 import {
   ChatConflictError,
   createChatMessage,
-  createReset,
   validateChatMessage,
 } from './index'
 
 export type ChatSessionDeps = {
   ensureSession: () => Promise<string>
-  setSession: (session: string) => void
+  reloadLogin: () => Promise<string>
 }
 
 export const sendChatMessage = async (
   deps: ChatSessionDeps,
   params: SendChatParams
 ): Promise<ChatReply> => {
-  const { ensureSession, setSession } = deps
+  const { ensureSession, reloadLogin } = deps
   const { chain, account, evmAddress, signal } = params
   signal?.throwIfAborted()
   const message = validateChatMessage(params.message)
@@ -36,9 +35,10 @@ export const sendChatMessage = async (
   } catch (error) {
     if (!(error instanceof ChatConflictError)) throw error
     signal?.throwIfAborted()
-    const { session: next } = await createReset(signal)
+    // A competing response may already have committed. Resync the current
+    // conversation without deleting it or replaying a transfer command.
+    await reloadLogin()
     signal?.throwIfAborted()
-    setSession(next)
-    throw new ChatConflictError()
+    throw error
   }
 }

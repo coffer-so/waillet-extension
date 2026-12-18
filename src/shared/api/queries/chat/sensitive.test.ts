@@ -64,6 +64,7 @@ it('rejects credentials without opening a session, calling HTTP or echoing any i
   const agent = {
     ensureSession: vi.fn(async () => 'session'),
     setSession: vi.fn(),
+    reloadLogin: vi.fn(async () => 'refreshed'),
   }
   try {
     for (const message of blocked) {

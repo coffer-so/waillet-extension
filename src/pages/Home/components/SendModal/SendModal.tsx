@@ -38,9 +38,12 @@ type Props = {
   onClose: () => void
 }
 
+// `asset` is a canonical token id ('native', mint, or contract), never a symbol:
+// symbols are spoofable. Solana mints are case-sensitive.
 const matchesAsset = (token: TokenBalance, asset: string) =>
-  token.symbol.toUpperCase() === asset.toUpperCase() ||
-  token.id.toLowerCase() === asset.toLowerCase()
+  token.chain === 'solana'
+    ? token.id === asset
+    : token.id.toLowerCase() === asset.toLowerCase()
 
 const SendModalCopyDictionary = {
   title: 'Send',
@@ -57,6 +60,9 @@ const SendModalCopyDictionary = {
   empty: 'No tokens to send on this network.',
   unavailable: 'Balances are unavailable.',
   buildFailed: 'Could not prepare the transfer.',
+  prefillUnavailable: 'The token from your message is not available to send.',
+  selectionUnavailable:
+    'The selected token is no longer available. Choose a token.',
 } as const satisfies Record<string, string>
 
 export const SendModal = (props: Props) => {
@@ -74,15 +80,12 @@ export const SendModal = (props: Props) => {
     balances.data?.status === 'ok'
       ? sendableTokens(chain, balances.data.balances)
       : []
-  const prefilledToken =
-    selectedId === null && prefill
-      ? tokens.find((item) => matchesAsset(item, prefill.asset))
-      : undefined
+  // A balance refresh must never move a draft amount to another asset.
+  const asset = selectedId ?? prefill?.asset
   const token =
-    tokens.find((item) => item.id === selectedId) ??
-    prefilledToken ??
-    tokens[0] ??
-    null
+    (asset === undefined
+      ? tokens[0]
+      : tokens.find((item) => matchesAsset(item, asset))) ?? null
 
   const recipientValue = recipient.trim()
   const recipientError =
@@ -112,6 +115,7 @@ export const SendModal = (props: Props) => {
 
   const fillMax = () => {
     if (!token) return
+    setSelectedId(token.id)
     setAmount(formatRawAmount(maxSendable(token), token.decimals))
   }
 
@@ -155,26 +159,35 @@ export const SendModal = (props: Props) => {
     if (tokens.length === 0)
       return <p className={s.hint}>{SendModalCopyDictionary.empty}</p>
     return (
-      <div
-        aria-label={SendModalCopyDictionary.tokens}
-        className={s.tokens}
-        role="group"
-      >
-        {tokens.map((item) => {
-          const active = item.id === token?.id
-          return (
-            <button
-              key={item.id}
-              aria-pressed={active}
-              className={cn(s.token, { [s.tokenActive as string]: active })}
-              onClick={() => selectToken(item.id)}
-              type="button"
-            >
-              {item.symbol}
-            </button>
-          )
-        })}
-      </div>
+      <>
+        {!token && (
+          <p className={s.hint}>
+            {selectedId === null
+              ? SendModalCopyDictionary.prefillUnavailable
+              : SendModalCopyDictionary.selectionUnavailable}
+          </p>
+        )}
+        <div
+          aria-label={SendModalCopyDictionary.tokens}
+          className={s.tokens}
+          role="group"
+        >
+          {tokens.map((item) => {
+            const active = item.id === token?.id
+            return (
+              <button
+                key={item.id}
+                aria-pressed={active}
+                className={cn(s.token, { [s.tokenActive as string]: active })}
+                onClick={() => selectToken(item.id)}
+                type="button"
+              >
+                {item.symbol}
+              </button>
+            )
+          })}
+        </div>
+      </>
     )
   }
 
@@ -194,7 +207,10 @@ export const SendModal = (props: Props) => {
             className={s.amount}
             disabled={!token}
             inputMode="decimal"
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => {
+              if (token) setSelectedId(token.id)
+              setAmount(event.target.value)
+            }}
             placeholder="0"
             value={amount}
           />

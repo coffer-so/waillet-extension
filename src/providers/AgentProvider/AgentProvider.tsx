@@ -22,15 +22,19 @@ type Props = { children: ReactNode }
 
 type AgentState = {
   token: string | null
+  address: string | null
   session: string | null
   history: [string, string][]
   issuedAt: number
 }
 
 const TOKEN_MAX_AGE_MS = 14 * 60_000
+// The backend keeps the latest 24 question/answer pairs per chat.
+const MAX_HISTORY_PAIRS = 24
 
 const emptyState: AgentState = {
   token: null,
+  address: null,
   session: null,
   history: [],
   issuedAt: 0,
@@ -43,6 +47,22 @@ const readSolanaAddress = async () => {
   if (!addresses?.solana) throw new AuthRequiredError('No wallet address')
   return addresses.solana
 }
+
+// Accept only well-formed [question, answer] pairs, so an answer can never be
+// rendered or counted as a user turn.
+const toHistory = (value: unknown): [string, string][] =>
+  Array.isArray(value)
+    ? value
+        .filter(
+          (pair): pair is [string, string] =>
+            Array.isArray(pair) &&
+            pair.length === 2 &&
+            typeof pair[0] === 'string' &&
+            typeof pair[1] === 'string'
+        )
+        .slice(-MAX_HISTORY_PAIRS)
+        .map(([question, answer]) => [question, answer])
+    : []
 
 const signWithWallet = (bytes: Uint8Array) =>
   withKeys(async (keys) => {
@@ -74,11 +94,18 @@ export const AgentProvider = (props: Props) => {
       const address = await readSolanaAddress()
       const device = await getDeviceId()
       const reply = await login({ address, device, sign: signWithWallet })
-      if (generation !== generationRef.current) throw new AuthRequiredError()
+      // Never bind a token or chat to a wallet that is no longer active.
+      if (
+        generation !== generationRef.current ||
+        (await readSolanaAddress()) !== address ||
+        generation !== generationRef.current
+      )
+        throw new AuthRequiredError()
       commit({
         token: reply.token,
+        address,
         session: reply.session,
-        history: reply.history,
+        history: toHistory(reply.history),
         issuedAt: Date.now(),
       })
       return reply.token
@@ -108,8 +135,14 @@ export const AgentProvider = (props: Props) => {
     return session
   }, [ensureLogin])
 
+  // A different session is a new chat: drop the old history so it cannot be
+  // shown again. Ignore a late reply after logout or a wallet switch.
   const setSession = useCallback(
-    (session: string) => commit({ ...stateRef.current, session }),
+    (session: string) => {
+      const current = stateRef.current
+      if (!current.token || current.session === session) return
+      commit({ ...current, session, history: [] })
+    },
     [commit]
   )
 
@@ -119,10 +152,22 @@ export const AgentProvider = (props: Props) => {
     commit(emptyState)
   }, [commit])
 
-  useEffect(() => {
-    setReloginHandler(runLogin)
-    return () => setReloginHandler(null)
+  // A 401 retry may only continue the same wallet and chat. Otherwise the
+  // replayed request would carry an old session into a new login.
+  const relogin = useCallback(async () => {
+    const before = stateRef.current
+    if (!before.token) throw new AuthRequiredError()
+    const token = await runLogin()
+    const after = stateRef.current
+    if (after.address !== before.address || after.session !== before.session)
+      throw new AuthRequiredError()
+    return token
   }, [runLogin])
+
+  useEffect(() => {
+    setReloginHandler(relogin)
+    return () => setReloginHandler(null)
+  }, [relogin])
 
   useEffect(() => {
     const onChanged = (changes: Record<string, unknown>) => {

@@ -66,6 +66,30 @@ describe('agentApi', () => {
     expect(mock.calls).toHaveLength(2)
   })
 
+  it.each([
+    ['cleared', null],
+    ['replaced', 'other-wallet'],
+  ])(
+    'does not replay a 401 whose token was %s meanwhile',
+    async (_label, next) => {
+      // The token changes (logout or wallet switch) while the request runs.
+      const mock = mockAgentAdapter(() => {
+        setAgentToken(next)
+        return { status: 401 }
+      })
+      restore = mock.restore
+      setAgentToken('old')
+      const relogin = vi.fn(async () => 'fresh')
+      setReloginHandler(relogin)
+
+      const pending = agentApi.post(ApiRoutes.chat, { session: 's-old' })
+
+      await expect(pending).rejects.toBeInstanceOf(AuthRequiredError)
+      expect(relogin).not.toHaveBeenCalled()
+      expect(mock.calls).toHaveLength(1)
+    }
+  )
+
   it('maps other statuses to AgentApiError with the status', async () => {
     const mock = mockAgentAdapter(() => ({ status: 500 }))
     restore = mock.restore

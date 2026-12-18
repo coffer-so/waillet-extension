@@ -8,6 +8,8 @@ Made by the [Coffer team](https://coffer.so) · [@sepezho](https://x.com/sepezho
 
 ## Setup
 
+The active chat keeps up to 24 question and answer pairs per wallet and device. An explicit new chat clears that history. To prepare a transfer, try `0.01 сол отправь сюда ADDRESS` or `send 0.01 SOL here ADDRESS` with the full destination. Check the recipient, amount, token and network before signing. A short follow-up such as `делай` can reopen the previous Solana draft in the same live chat. It cannot sign or send funds.
+
 ```sh
 npm install
 cp .env.example .env

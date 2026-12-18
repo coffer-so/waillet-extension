@@ -65,7 +65,7 @@ describe('useChatMutation', () => {
     expect(agent.ensureSession).not.toHaveBeenCalled()
   })
 
-  it('resets the chat and stores the new session on 409', async () => {
+  it('refreshes without erasing the conversation or retrying on 409', async () => {
     const mock = mockAgentAdapter((call) =>
       call.url === ApiRoutes.reset
         ? { status: 200, data: { session: 'session-2' } }
@@ -85,11 +85,9 @@ describe('useChatMutation', () => {
     })
 
     expect(error).toBeInstanceOf(ChatConflictError)
-    expect(mock.calls.map((call) => call.url)).toEqual([
-      ApiRoutes.chat,
-      ApiRoutes.reset,
-    ])
-    expect(agent.setSession).toHaveBeenCalledWith('session-2')
+    expect(mock.calls.map((call) => call.url)).toEqual([ApiRoutes.chat])
+    expect(agent.reloadLogin).toHaveBeenCalledOnce()
+    expect(agent.setSession).not.toHaveBeenCalled()
     await waitFor(() => expect(result.current.error).toBe(error))
   })
 

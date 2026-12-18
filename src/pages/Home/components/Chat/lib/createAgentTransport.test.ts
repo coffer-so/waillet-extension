@@ -74,6 +74,7 @@ const setup = (
   const { reducedMotion = false, extras = () => [] } = options
   const agent = {
     ensureSession: vi.fn(async () => 'session-1'),
+    reloadLogin: vi.fn(async () => 'refreshed'),
     setSession: vi.fn(),
   }
   const transport = createAgentTransport({
@@ -245,14 +246,16 @@ describe('createAgentTransport', () => {
     expect(agent.setSession).not.toHaveBeenCalled()
   })
 
-  it('resets the session on 409 and shows the conflict copy', async () => {
+  it('reloads only on 409 and keeps the existing session history', async () => {
     vi.mocked(createChatMessage).mockRejectedValue(new ChatConflictError())
     vi.mocked(createReset).mockResolvedValue({ session: 'session-2' })
     const { run, agent } = setup()
 
     const chunks = await run('hello')
 
-    expect(agent.setSession).toHaveBeenCalledWith('session-2')
+    expect(agent.reloadLogin).toHaveBeenCalledOnce()
+    expect(createReset).not.toHaveBeenCalled()
+    expect(agent.setSession).not.toHaveBeenCalled()
     expect(notices(chunks)).toEqual([ChatErrorDictionary.conflict])
     expect(deltas(chunks)).toEqual([])
   })

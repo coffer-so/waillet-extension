@@ -1,17 +1,5 @@
-const ENGLISH_SEND_VERBS: ReadonlySet<string> = new Set(['send', 'transfer'])
-const RUSSIAN_SEND_VERBS: ReadonlySet<string> = new Set([
-  'отправь',
-  'переведи',
-  'отправить',
-  'перевести',
-  'скинь',
-])
-const RUSSIAN_JOINS: ReadonlySet<string> = new Set(['на', 'для', 'по'])
-const RUSSIAN_NOUNS: ReadonlySet<string> = new Set([
-  'кошелек',
-  'кошелёк',
-  'адрес',
-])
+import { normalizeAmount, parseSendText } from './sendText'
+
 const RUSSIAN_SWAP_VERBS: ReadonlySet<string> = new Set([
   'обменяй',
   'свапни',
@@ -21,7 +9,6 @@ const SWAP_JOINS: ReadonlySet<string> = new Set(['to', 'for', 'into', '->'])
 const AAVE_OPERATIONS = ['supply', 'withdraw', 'borrow', 'repay'] as const
 const SWAP_TOKENS = ['avax', 'wavax'] as const
 
-const AMOUNT = /^\d+(\.\d+)?$/
 const PERCENT = /^(\d+(?:\.\d{1,2})?)%$/
 const MAX_SLIPPAGE_BPS = 500
 const DEFAULT_SLIPPAGE_BPS = 50
@@ -49,42 +36,12 @@ export type AaveIntent = {
 
 const words = (text: string) => text.trim().split(/\s+/).filter(Boolean)
 
-const isAmount = (value: string) => {
-  if (!AMOUNT.test(value)) return false
-  const [whole = ''] = value.split('.')
-  return whole.length === 1 || !whole.startsWith('0')
-}
+const isAmount = (value: string) => normalizeAmount(value) === value
 
-const sendParts = (rest: string[], russian: boolean) => {
-  const [amount, asset, third, fourth, fifth] = rest
-  if (rest.length === 3) return [amount, asset, third]
-  const join = third?.toLowerCase() ?? ''
-  if (rest.length === 4) {
-    const joined = russian ? RUSSIAN_JOINS.has(join) : join === 'to'
-    return joined ? [amount, asset, fourth] : null
-  }
-  if (
-    rest.length === 5 &&
-    russian &&
-    join === 'на' &&
-    RUSSIAN_NOUNS.has(fourth?.toLowerCase() ?? '')
-  )
-    return [amount, asset, fifth]
-  return null
-}
-
+// Natural-language send directive; addresses come only from the user's text.
 export const parseSendIntent = (text: string): SendIntent | null => {
-  const [verb = '', ...rest] = words(text)
-  const lower = verb.toLowerCase()
-  const russian = RUSSIAN_SEND_VERBS.has(lower)
-  if (!russian && !ENGLISH_SEND_VERBS.has(lower)) return null
-  const parts = sendParts(rest, russian)
-  if (!parts) return null
-  const [rawAmount, asset, recipient] = parts
-  if (!rawAmount || !asset || !recipient) return null
-  const amount = russian ? rawAmount.replace(',', '.') : rawAmount
-  if (!isAmount(amount)) return null
-  return { kind: 'send', amount, asset, recipient }
+  const parts = parseSendText(text)
+  return parts ? { kind: 'send', ...parts } : null
 }
 
 const normalizedWords = (text: string) => {

@@ -1,6 +1,7 @@
 import type { AgentMessage } from '../components/MessagePart'
 
-const VISIBLE_TURNS = 3
+// Match the wallet's active conversation window on login and while chatting.
+const VISIBLE_TURNS = 24
 
 export const latestTurns = (messages: AgentMessage[]) => {
   const starts = messages.flatMap((message, index) =>

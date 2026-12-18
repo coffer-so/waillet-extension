@@ -86,6 +86,12 @@ agentApi.interceptors.response.use(undefined, async (error: unknown) => {
   if (config.reloginAttempted || !reloginHandler || isAuthRoute(config.url)) {
     throw new AuthRequiredError()
   }
+  // A request sent with a token that was since replaced or cleared belongs to
+  // an earlier login, possibly another wallet. Never replay it.
+  const sent = AxiosHeaders.from(config.headers as AxiosHeaders).get(
+    'Authorization'
+  )
+  if (!token || sent !== `Bearer ${token}`) throw new AuthRequiredError()
   config.reloginAttempted = true
   token = await reloginHandler()
   return agentApi.request(config)
