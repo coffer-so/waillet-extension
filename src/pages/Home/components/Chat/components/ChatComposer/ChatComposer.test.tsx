@@ -12,6 +12,7 @@ describe('ChatComposer', () => {
     )
     const input = screen.getByLabelText('Ask the agent')
     expect(input).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
 
     rerender(
       <ChatComposer

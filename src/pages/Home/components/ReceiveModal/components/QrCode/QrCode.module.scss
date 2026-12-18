@@ -1,0 +1,14 @@
+.qr {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-lg);
+}
+
+.background {
+  fill: var(--tone-ink);
+}
+
+.modules {
+  fill: var(--text-on-accent);
+}

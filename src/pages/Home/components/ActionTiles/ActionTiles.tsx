@@ -1,12 +1,10 @@
-import agentSvg from '@/shared/assets/icons/actions/agent.svg?raw'
 import receiveSvg from '@/shared/assets/icons/actions/receive.svg?raw'
 import sendSvg from '@/shared/assets/icons/actions/send.svg?raw'
-import swapSvg from '@/shared/assets/icons/actions/swap.svg?raw'
 import { Icon } from '@/shared/ui/Icon'
 
 import s from './ActionTiles.module.scss'
 
-export type HomeAction = 'send' | 'swap' | 'receive' | 'agent'
+export type HomeAction = 'send' | 'receive'
 
 type Props = {
   onAction: (action: HomeAction) => void
@@ -14,17 +12,13 @@ type Props = {
 
 const ActionTilesCopyDictionary = {
   send: 'Send',
-  swap: 'Swap',
   receive: 'Receive',
-  agent: 'Agent',
   actions: 'Wallet actions',
 } as const satisfies Record<string, string>
 
 const ACTIONS = [
   { action: 'send', svg: sendSvg },
-  { action: 'swap', svg: swapSvg },
   { action: 'receive', svg: receiveSvg },
-  { action: 'agent', svg: agentSvg },
 ] as const satisfies { action: HomeAction; svg: string }[]
 
 export const ActionTiles = (props: Props) => {

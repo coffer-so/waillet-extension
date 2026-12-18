@@ -14,14 +14,13 @@ import { Chat } from './components/Chat'
 import type { ChatDraft } from './components/Chat'
 import { HomeHeader } from './components/HomeHeader'
 import { ReceiveModal } from './components/ReceiveModal'
+import { SendModal } from './components/SendModal'
 import { TotalBalance } from './components/TotalBalance'
 import s from './Home.module.scss'
 import { usePortfolio } from './lib/usePortfolio'
 
 const HomeCopyDictionary = {
   askAgent: 'Ask agent',
-  sendDraft: 'Send ',
-  swapDraft: 'Swap ',
 } as const satisfies Record<string, string>
 
 type SheetState = {
@@ -46,9 +45,8 @@ export const Home = () => {
   const closeAgent = () => setSheet((current) => ({ ...current, open: false }))
 
   const handleAction = (action: HomeAction) => {
-    if (action === 'send') openAgent(HomeCopyDictionary.sendDraft)
-    if (action === 'swap') openAgent(HomeCopyDictionary.swapDraft)
-    if (action === 'agent') openAgent('')
+    if (action === 'send' && address)
+      openModal(SendModal, { chain: activeChain, address })
     if (action === 'receive' && addresses)
       openModal(ReceiveModal, { addresses })
   }

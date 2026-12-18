@@ -1,8 +1,6 @@
 export const ChatCopyDictionary = {
-  title: 'Agent',
   placeholder: 'Ask the agent',
   send: 'Send',
-  newChat: 'New chat',
   empty: 'Ask about your balances or tell the agent what to do.',
   unsupported: 'This action is not supported in this version.',
   planInvalid: 'The transfer from the agent could not be verified.',

@@ -3,19 +3,18 @@
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-sm);
 }
 
 .tile {
   @include button-reset;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-xs);
-  min-height: 76px;
-  padding: var(--space-md) var(--space-2xs);
+  gap: var(--space-sm);
+  min-height: 52px;
+  padding: 0 var(--space-lg);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
   background: var(--bg-card);
@@ -36,8 +35,8 @@
 }
 
 .icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   color: var(--text-color);
 }
 

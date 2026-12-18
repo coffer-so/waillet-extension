@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 
-import { Button } from '@/shared/ui/Button'
+import sendSvg from '@/shared/assets/icons/actions/send.svg?raw'
+import { Icon } from '@/shared/ui/Icon'
 import { Input } from '@/shared/ui/Input'
+import { Spinner } from '@/shared/ui/Spinner'
 
 import { ChatCopyDictionary } from '../../constants'
 import type { ChatDraft } from '../../constants'
@@ -22,10 +24,13 @@ type Props = {
 export const ChatComposer = (props: Props) => {
   const { draft = null, sending, onSend } = props
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const { register, handleSubmit, reset, setValue } = useForm<MessageValues>({
-    resolver: zodResolver(messageSchema),
-    defaultValues: { message: '' },
-  })
+  const { control, register, handleSubmit, reset, setValue } =
+    useForm<MessageValues>({
+      resolver: zodResolver(messageSchema),
+      defaultValues: { message: '' },
+    })
+  const message = useWatch({ control, name: 'message' })
+  const empty = message.trim() === ''
   const { ref: registerRef, ...messageField } = register('message')
 
   useEffect(() => {
@@ -55,9 +60,20 @@ export const ChatComposer = (props: Props) => {
         className={s.input}
         placeholder={ChatCopyDictionary.placeholder}
       />
-      <Button loading={sending} type="submit">
-        {ChatCopyDictionary.send}
-      </Button>
+      <button
+        aria-busy={sending || undefined}
+        aria-label={ChatCopyDictionary.send}
+        className={s.send}
+        disabled={empty || sending}
+        title={ChatCopyDictionary.send}
+        type="submit"
+      >
+        {sending ? (
+          <Spinner className={s.sendIcon} />
+        ) : (
+          <Icon className={s.sendIcon} svg={sendSvg} />
+        )}
+      </button>
     </form>
   )
 }

@@ -43,8 +43,9 @@ export const AgentSheet = (props: Props) => {
         onKeyDown={onKeyDown}
         role="dialog"
       >
+        <span aria-hidden="true" className={s.handle} />
         <div className={s.top}>
-          <span aria-hidden="true" className={s.handle} />
+          <h2 className={s.title}>{AgentSheetCopyDictionary.title}</h2>
           <button
             aria-label={AgentSheetCopyDictionary.close}
             className={s.close}

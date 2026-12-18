@@ -1,0 +1,220 @@
+import { type FormEvent, useState } from 'react'
+
+import { useQueryClient } from '@tanstack/react-query'
+import cn from 'classnames'
+
+import { useModal } from '@/providers/ModalProvider'
+import type { ChainId } from '@/shared/types/chain'
+import { Button } from '@/shared/ui/Button'
+import { InputField } from '@/shared/ui/InputField'
+import { Modal } from '@/shared/ui/Modal'
+import { Skeleton } from '@/shared/ui/Skeleton'
+import { TokenIcon } from '@/shared/ui/TokenIcon'
+import { formatRawAmount } from '@/shared/utils/amount'
+import { formatTokenAmount } from '@/shared/utils/format'
+
+import { useBalances } from '../../lib/useBalances'
+import { ProposalReview } from '../Chat/components/ProposalReview'
+
+import {
+  buildSendRequest,
+  isValidRecipient,
+  maxSendable,
+  parseAmount,
+  sendableTokens,
+} from './lib/sendForm'
+import s from './SendModal.module.scss'
+
+type Props = {
+  chain: ChainId
+  address: string
+  onClose: () => void
+}
+
+const SendModalCopyDictionary = {
+  title: 'Send',
+  token: 'Token',
+  tokens: 'Token to send',
+  balance: 'Balance',
+  recipient: 'Recipient',
+  recipientPlaceholder: 'Address',
+  invalidRecipient: 'Not a valid address for this network.',
+  amount: 'Amount',
+  invalidAmount: 'Enter a valid amount.',
+  exceedsBalance: 'Amount exceeds the balance.',
+  max: 'Max',
+  review: 'Review',
+  empty: 'No tokens to send on this network.',
+  unavailable: 'Balances are unavailable.',
+  buildFailed: 'Could not prepare the transfer.',
+} as const satisfies Record<string, string>
+
+export const SendModal = (props: Props) => {
+  const { chain, address, onClose } = props
+  const { openModal, closeModal } = useModal()
+  const queryClient = useQueryClient()
+  const balances = useBalances(chain, address)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [recipient, setRecipient] = useState('')
+  const [amount, setAmount] = useState('')
+  const [building, setBuilding] = useState(false)
+  const [buildError, setBuildError] = useState<string | null>(null)
+
+  const tokens =
+    balances.data?.status === 'ok'
+      ? sendableTokens(chain, balances.data.balances)
+      : []
+  const token =
+    tokens.find((item) => item.id === selectedId) ?? tokens[0] ?? null
+
+  const recipientValue = recipient.trim()
+  const recipientError =
+    recipientValue !== '' && !isValidRecipient(chain, recipientValue)
+      ? SendModalCopyDictionary.invalidRecipient
+      : undefined
+  const raw =
+    token && amount.trim() !== '' ? parseAmount(amount, token.decimals) : null
+  const amountError = (() => {
+    if (!token || amount.trim() === '') return undefined
+    if (raw === null) return SendModalCopyDictionary.invalidAmount
+    if (raw > token.raw) return SendModalCopyDictionary.exceedsBalance
+    return undefined
+  })()
+  const ready =
+    token !== null &&
+    recipientValue !== '' &&
+    !recipientError &&
+    raw !== null &&
+    !amountError
+
+  const selectToken = (id: string) => {
+    setSelectedId(id)
+    setAmount('')
+    setBuildError(null)
+  }
+
+  const fillMax = () => {
+    if (!token) return
+    setAmount(formatRawAmount(maxSendable(token), token.decimals))
+  }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!ready || building) return
+    setBuilding(true)
+    setBuildError(null)
+    try {
+      const request = await buildSendRequest({
+        owner: address,
+        token,
+        recipient: recipientValue,
+        amount,
+      })
+      openModal(ProposalReview, {
+        request,
+        onReject: closeModal,
+        onDismiss: () => undefined,
+        onComplete: () => {
+          void queryClient.invalidateQueries({ queryKey: ['balances', chain] })
+        },
+      })
+    } catch (error) {
+      const detail = error instanceof Error ? ` ${error.message}` : ''
+      setBuildError(`${SendModalCopyDictionary.buildFailed}${detail}`)
+      setBuilding(false)
+    }
+  }
+
+  const renderTokens = () => {
+    if (balances.loading)
+      return (
+        <div className={s.tokens}>
+          <Skeleton height={36} width={88} />
+          <Skeleton height={36} width={88} />
+        </div>
+      )
+    if (balances.data?.status !== 'ok')
+      return <p className={s.hint}>{SendModalCopyDictionary.unavailable}</p>
+    if (tokens.length === 0)
+      return <p className={s.hint}>{SendModalCopyDictionary.empty}</p>
+    return (
+      <div
+        aria-label={SendModalCopyDictionary.tokens}
+        className={s.tokens}
+        role="group"
+      >
+        {tokens.map((item) => {
+          const active = item.id === token?.id
+          return (
+            <button
+              key={item.id}
+              aria-pressed={active}
+              className={cn(s.token, { [s.tokenActive as string]: active })}
+              onClick={() => selectToken(item.id)}
+              type="button"
+            >
+              <TokenIcon size={20} symbol={item.symbol} />
+              {item.symbol}
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+
+  return (
+    <Modal onClose={onClose} title={SendModalCopyDictionary.title}>
+      <form
+        className={s.form}
+        noValidate
+        onSubmit={(event) => void handleSubmit(event)}
+      >
+        <div className={s.section}>
+          <span className={s.label}>{SendModalCopyDictionary.token}</span>
+          {renderTokens()}
+          {token && (
+            <span className={s.hint}>
+              {SendModalCopyDictionary.balance}{' '}
+              {formatTokenAmount(token.raw, token.decimals)} {token.symbol}
+            </span>
+          )}
+        </div>
+        <InputField
+          autoComplete="off"
+          className={s.field}
+          error={recipientError}
+          label={SendModalCopyDictionary.recipient}
+          onChange={(event) => setRecipient(event.target.value)}
+          placeholder={SendModalCopyDictionary.recipientPlaceholder}
+          spellCheck={false}
+          value={recipient}
+        />
+        <div className={s.amountRow}>
+          <InputField
+            autoComplete="off"
+            className={s.field}
+            disabled={!token}
+            error={amountError}
+            inputMode="decimal"
+            label={SendModalCopyDictionary.amount}
+            onChange={(event) => setAmount(event.target.value)}
+            placeholder="0"
+            value={amount}
+          />
+          <button
+            className={s.max}
+            disabled={!token}
+            onClick={fillMax}
+            type="button"
+          >
+            {SendModalCopyDictionary.max}
+          </button>
+        </div>
+        {buildError && <p className={s.error}>{buildError}</p>}
+        <Button disabled={!ready} fullWidth loading={building} type="submit">
+          {SendModalCopyDictionary.review}
+        </Button>
+      </form>
+    </Modal>
+  )
+}

@@ -10,10 +10,16 @@ import { NetworkProvider, useNetwork } from '@/providers/NetworkProvider'
 import type { ChainChangeListener } from '@/providers/NetworkProvider'
 import type { SessionContextValue } from '@/providers/SessionProvider'
 import { getChainAdapter } from '@/shared/chains'
+import { buildSolanaTransfer } from '@/shared/chains/solana/transfer'
+import type * as TransferModule from '@/shared/chains/solana/transfer'
 import { AppRoutes } from '@/shared/constants/routes'
 import { SolanaMints } from '@/shared/constants/tokens'
 import type { ChainId } from '@/shared/types/chain'
-import { createFakeAdapter, TEST_ADDRESSES } from '@/test-utils/fakes'
+import {
+  createFakeAdapter,
+  fakeSolanaRequest,
+  TEST_ADDRESSES,
+} from '@/test-utils/fakes'
 
 import { Home } from './Home'
 
@@ -26,6 +32,11 @@ vi.mock('@/providers/SessionProvider', () => ({
 }))
 
 vi.mock('@/shared/chains', () => ({ getChainAdapter: vi.fn() }))
+
+vi.mock('@/shared/chains/solana/transfer', async (importOriginal) => ({
+  ...(await importOriginal<typeof TransferModule>()),
+  buildSolanaTransfer: vi.fn(),
+}))
 
 vi.mock('@/pages/Home/components/Chat', () => ({
   Chat: (props: { draft?: { text: string } | null }) => {
@@ -204,7 +215,7 @@ describe('Home', () => {
     ).not.toBeInTheDocument()
     expect(screen.getByRole('banner')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Agent' }))
+    await user.click(screen.getByRole('button', { name: 'Open agent' }))
     expect(screen.getByRole('dialog', { name: 'Agent' })).toBeInTheDocument()
     await user.click(screen.getByTestId('agent-sheet-backdrop'))
     expect(
@@ -212,33 +223,102 @@ describe('Home', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('prefills the agent input from Send and Swap', async () => {
-    const user = userEvent.setup()
+  it('keeps only the Send and Receive tiles', async () => {
     renderHome()
-
-    await user.click(await screen.findByRole('button', { name: 'Send' }))
-    const sheet = screen.getByRole('dialog', { name: 'Agent' })
-    expect(within(sheet).getByLabelText('Ask the agent')).toHaveValue('Send ')
-
-    await user.click(screen.getByRole('button', { name: 'Close agent' }))
-    await user.click(screen.getByRole('button', { name: 'Swap' }))
-    expect(screen.getByLabelText('Ask the agent')).toHaveValue('Swap ')
+    const actions = await screen.findByRole('navigation', {
+      name: 'Wallet actions',
+    })
+    expect(
+      within(actions)
+        .getAllByRole('button')
+        .map((button) => button.textContent?.trim())
+    ).toEqual(['Send', 'Receive'])
+    expect(
+      screen.queryByRole('button', { name: 'Swap' })
+    ).not.toBeInTheDocument()
   })
 
-  it('shows both full addresses in the Receive modal', async () => {
+  it('sends a token: validates the form and opens the review sheet', async () => {
+    const user = userEvent.setup()
+    vi.mocked(buildSolanaTransfer).mockResolvedValue(fakeSolanaRequest)
+    renderHome()
+    expect(await screen.findByText('SOL')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send' })
+    const tokens = await within(dialog).findByRole('group', {
+      name: 'Token to send',
+    })
+    expect(within(tokens).getByRole('button', { name: /SOL/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    const review = within(dialog).getByRole('button', { name: 'Review' })
+    expect(review).toBeDisabled()
+
+    const recipient = within(dialog).getByLabelText('Recipient')
+    await user.type(recipient, TEST_ADDRESSES.avalanche)
+    expect(
+      within(dialog).getByText('Not a valid address for this network.')
+    ).toBeInTheDocument()
+    await user.clear(recipient)
+    await user.type(recipient, 'GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB')
+
+    const amount = within(dialog).getByLabelText('Amount')
+    await user.type(amount, '2')
+    expect(
+      within(dialog).getByText('Amount exceeds the balance.')
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Max' }))
+    expect(amount).toHaveValue('1.499')
+
+    await user.click(within(tokens).getByRole('button', { name: /USDC/ }))
+    expect(amount).toHaveValue('')
+    await user.type(amount, '1,5')
+    await user.click(review)
+
+    await waitFor(() =>
+      expect(buildSolanaTransfer).toHaveBeenCalledWith({
+        owner: TEST_ADDRESSES.solana,
+        recipient: 'GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB',
+        token: expect.objectContaining({ symbol: 'USDC' }),
+        amount: 1_500_000n,
+      })
+    )
+    expect(
+      await screen.findByRole('dialog', { name: 'Review transaction' })
+    ).toBeInTheDocument()
+  })
+
+  it('picks a chain in Receive and shows its QR code and full address', async () => {
     const user = userEvent.setup()
     renderHome()
     await user.click(await screen.findByRole('button', { name: 'Receive' }))
     const dialog = await screen.findByRole('dialog', { name: 'Receive' })
     expect(within(dialog).getByText('Solana')).toBeInTheDocument()
-    expect(within(dialog).getByText(TEST_ADDRESSES.solana)).toBeInTheDocument()
     expect(within(dialog).getByText('Avalanche')).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('img', { name: 'QR code of the address' })
+    ).not.toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: /Avalanche/ }))
+    expect(
+      within(dialog).getByRole('img', { name: 'QR code of the address' })
+    ).toBeInTheDocument()
     expect(
       within(dialog).getByText(TEST_ADDRESSES.avalanche)
     ).toBeInTheDocument()
     expect(
-      within(dialog).getAllByRole('button', { name: 'Copy' })
-    ).toHaveLength(2)
+      within(dialog).getByRole('button', { name: 'Copy address' })
+    ).toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Back to networks' })
+    )
+    expect(within(dialog).getByText('Solana')).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('img', { name: 'QR code of the address' })
+    ).not.toBeInTheDocument()
   })
 
   it('opens settings from the header', async () => {
