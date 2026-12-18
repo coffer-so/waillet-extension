@@ -1,3 +1,5 @@
+import './bufferGlobal'
+
 import {
   CofferBackendClient,
   CofferPoolClient,

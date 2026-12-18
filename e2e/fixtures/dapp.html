@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>CWallet test dApp</title>
+  </head>
+  <body>
+    <button id="sol-connect" type="button">Connect Solana</button>
+    <pre id="sol-result"></pre>
+    <button id="evm-connect" type="button">Connect Avalanche</button>
+    <pre id="evm-result"></pre>
+    <pre id="evm-chain"></pre>
+    <script>
+      const wallets = []
+      const register = (wallet) => wallets.push(wallet)
+      window.addEventListener('wallet-standard:register-wallet', (event) => {
+        event.detail({ register })
+      })
+      window.dispatchEvent(
+        new CustomEvent('wallet-standard:app-ready', { detail: { register } })
+      )
+      const providers = []
+      window.addEventListener('eip6963:announceProvider', (event) => {
+        providers.push(event.detail)
+      })
+      window.dispatchEvent(new Event('eip6963:requestProvider'))
+      const show = (id, value) => {
+        document.getElementById(id).textContent = value
+      }
+      document.getElementById('sol-connect').addEventListener('click', async () => {
+        try {
+          const wallet = wallets.find((item) => item.name === 'CWallet')
+          const { accounts } = await wallet.features['standard:connect'].connect()
+          show('sol-result', accounts.map((account) => account.address).join(','))
+        } catch (error) {
+          show('sol-result', `error:${error.code ?? error.message}`)
+        }
+      })
+      document.getElementById('evm-connect').addEventListener('click', async () => {
+        try {
+          const detail = providers.find((item) => item.info.rdns === 'so.coffer.cwallet')
+          const accounts = await detail.provider.request({ method: 'eth_requestAccounts' })
+          show('evm-result', accounts.join(','))
+          show('evm-chain', await detail.provider.request({ method: 'eth_chainId' }))
+        } catch (error) {
+          show('evm-result', `error:${error.code ?? error.message}`)
+        }
+      })
+    </script>
+  </body>
+</html>

@@ -1,3 +1,5 @@
+import './solana/bufferGlobal'
+
 import type { ChainId } from '@/shared/types/chain'
 import type { ChainAdapter } from '@/shared/types/review'
 
