@@ -68,6 +68,8 @@ export type Grant = {
   grantedAt: number
 }
 export type ChannelEnvelope<T> = { channel: ChannelName; data: T }
+export type ApprovalGetReply = { request: PendingDappRequest | null }
+export type ApprovalAnswerReply = { ok: boolean }
 
 export const RpcError = {
   userRejected: { code: 4001, message: 'User rejected the request' },

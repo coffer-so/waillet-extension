@@ -3,7 +3,6 @@ export const StorageKeys = {
   deviceId: 'deviceId',
   addresses: 'addresses',
   activeChain: 'activeChain',
-  activeAddress: 'activeAddress',
   grants: 'grants',
   theme: 'theme',
 } as const
