@@ -11,8 +11,8 @@ import { Icon } from '@/shared/ui/Icon'
 import { InputField } from '@/shared/ui/InputField'
 
 import { UnlockCopyDictionary } from './lib/UnlockCopyDictionary'
-import { withFade } from './lib/withFade'
 import { unlockSchema } from './lib/unlockSchema'
+import { withFade } from './lib/withFade'
 import s from './Unlock.module.scss'
 
 export const Unlock = () => {
