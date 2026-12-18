@@ -1,0 +1,20 @@
+.section {
+  display: grid;
+  gap: var(--space-lg);
+  padding-top: var(--space-xl);
+  border-top: 1px solid var(--border-color);
+
+  &:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+}
+
+.title {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: var(--text-small-lh);
+  letter-spacing: var(--text-small-ls);
+}

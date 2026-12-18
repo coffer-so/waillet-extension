@@ -2,9 +2,10 @@ import closeSvg from '@/shared/assets/icons/actions/close.svg?raw'
 import { ChainDictionary } from '@/shared/config/chains'
 import { Icon } from '@/shared/ui/Icon'
 import { ListRow } from '@/shared/ui/ListRow'
-import { Panel } from '@/shared/ui/Panel'
 import { TokenIcon } from '@/shared/ui/TokenIcon'
 import { shortenAddress } from '@/shared/utils/format'
+
+import { SettingsSection } from '../SettingsSection'
 
 import s from './ConnectedSites.module.scss'
 import { useGrants } from './lib/useGrants'
@@ -27,7 +28,7 @@ export const ConnectedSites = () => {
   const { data, loading, revoke } = useGrants()
 
   return (
-    <Panel title={ConnectedSitesCopyDictionary.title}>
+    <SettingsSection title={ConnectedSitesCopyDictionary.title}>
       {!loading && data.length === 0 && (
         <p className={s.empty}>{ConnectedSitesCopyDictionary.empty}</p>
       )}
@@ -49,6 +50,6 @@ export const ConnectedSites = () => {
           ))}
         </ul>
       )}
-    </Panel>
+    </SettingsSection>
   )
 }

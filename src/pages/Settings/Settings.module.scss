@@ -24,6 +24,7 @@
 .sections {
   display: grid;
   gap: var(--space-xl);
+  align-content: start;
 }
 
 .row {
