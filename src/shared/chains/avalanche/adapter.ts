@@ -1,6 +1,7 @@
 import { isAddressEqual } from 'viem'
 
 import { StaleReviewError } from '@/shared/lib/errors'
+import { assertUnlocked } from '@/shared/lib/session/assertUnlocked'
 import type { DerivedKeys, EvmAddress } from '@/shared/types/chain'
 import { REVIEW_TTL_MS } from '@/shared/types/review'
 import type {
@@ -55,6 +56,7 @@ const execute = async (
     throw new StaleReviewError()
   if (request.kind === 'evm.transaction' && stamp.kind === 'transaction') {
     await assertFresh(account.address, stamp)
+    await assertUnlocked()
     const serialized = await signEvmTransaction(
       account,
       request.transaction,
@@ -65,16 +67,20 @@ const execute = async (
       hash: await submitEvmTransaction(serialized),
     }
   }
-  if (request.kind === 'evm.typedData')
+  if (request.kind === 'evm.typedData') {
+    await assertUnlocked()
     return {
       kind: 'signature',
       signature: await signEvmTypedData(account, request.typedData),
     }
-  if (request.kind === 'evm.personalSign')
+  }
+  if (request.kind === 'evm.personalSign') {
+    await assertUnlocked()
     return {
       kind: 'signature',
       signature: await signEvmPersonalMessage(account, request.message),
     }
+  }
   throw new Error('Unsupported request')
 }
 
