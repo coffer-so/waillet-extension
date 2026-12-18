@@ -1,0 +1,165 @@
+@use 'variables' as *;
+
+@mixin surface-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+@mixin dropdown-surface {
+  border: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--bg-card) 60%, var(--bg-color));
+}
+
+@mixin tool-button {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  height: 42px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-color);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background $transition-fast,
+    border-color $transition-fast,
+    opacity $transition-fast;
+
+  svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    color: var(--accent-link);
+    transition: transform $transition-fast;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--bg-card-hover);
+    border-color: var(--border-hover);
+  }
+
+  &:focus-visible {
+    border-color: var(--accent-border);
+    outline: none;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+}
+
+@mixin header-control {
+  @include button-reset;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-pill);
+  background: var(--bg-card);
+  color: var(--accent-link);
+  transition:
+    background $transition-base,
+    border-color $transition-base,
+    transform $transition-fast;
+
+  @include hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-hover);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-border);
+    outline-offset: 2px;
+  }
+}
+
+@mixin center-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+@mixin button-reset {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-family: $font-family;
+  font-size: $font-size-base;
+  color: var(--text-color);
+  padding: 0;
+  margin: 0;
+}
+
+@mixin input-base {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  color: var(--text-color);
+  font-family: $font-family;
+  font-size: $font-size-base;
+  padding: $spacing-sm $spacing-md;
+  outline: none;
+  transition: border-color $transition-base;
+
+  &::placeholder {
+    color: var(--text-muted);
+  }
+
+  &:focus {
+    border-color: var(--border-accent);
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--accent-primary) 8%, transparent);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+@mixin badge($color: var(--text-muted)) {
+  font-size: $font-size-xs;
+  color: $color;
+  padding: 2px 8px;
+  border-radius: $radius-full;
+  background: rgba($color, 0.1);
+  border: 1px solid rgba($color, 0.2);
+}
+
+@mixin hover($selector: '') {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover#{$selector} {
+      @content;
+    }
+  }
+}
+
+@mixin type($step, $family: body) {
+  @if $family == display {
+    font-family: var(--font-display);
+  } @else {
+    font-family: var(--font-body);
+  }
+  font-size: var(--#{$step});
+  line-height: var(--#{$step}-lh);
+  font-weight: 500;
+}
+
+@mixin type-display($step, $family: display) {
+  @include type(display-#{$step}, $family);
+}

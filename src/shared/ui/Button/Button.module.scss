@@ -1,0 +1,125 @@
+@use 'mixins' as *;
+@use 'variables' as *;
+
+.button {
+  @include button-reset;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-2xl);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-body);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background $transition-base,
+    box-shadow $transition-base,
+    transform $transition-base,
+    color $transition-base,
+    border-color $transition-base,
+    opacity $transition-base;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--accent-primary) 18%, transparent),
+      0 12px 24px color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  }
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+.sm {
+  min-height: 36px;
+  padding: 0 var(--space-lg);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.md {
+  min-height: 38px;
+  font-size: var(--text-small);
+}
+
+.lg {
+  min-height: 46px;
+  font-size: var(--text-body);
+}
+
+.full-width {
+  width: 100%;
+}
+
+.primary {
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  box-shadow: 0 8px 20px var(--accent-glow);
+
+  &.sm {
+    box-shadow: none;
+  }
+
+  @include hover(':not(:disabled)') {
+    background: var(--accent-hover);
+    color: var(--text-on-accent);
+    transform: translateY(-1px);
+  }
+}
+
+.secondary {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--text-color);
+
+  @include hover(':not(:disabled)') {
+    background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+    color: var(--text-color);
+    transform: translateY(-1px);
+  }
+}
+
+.positive,
+.negative {
+  --tone: var(--positive-tone);
+  --tone-hover: var(--positive-tone-hover);
+
+  background: var(--tone);
+  color: var(--tone-ink);
+
+  @include hover(':not(:disabled)') {
+    background: var(--tone-hover);
+    color: var(--tone-ink);
+    transform: translateY(-1px);
+  }
+}
+
+.negative {
+  --tone: var(--negative-tone);
+  --tone-hover: var(--negative-tone-hover);
+}
+
+.loading {
+  &:disabled {
+    opacity: 0.7;
+    cursor: progress;
+  }
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+}

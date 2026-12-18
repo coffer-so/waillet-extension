@@ -1,0 +1,35 @@
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding: var(--space-3xs) var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.gold {
+  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
+  color: var(--accent-link);
+}
+
+.positive {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-color);
+}
+
+.negative {
+  border-color: var(--error-border);
+  background: var(--error-bg);
+  color: var(--error-color);
+}
+
+.warning {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-color);
+}

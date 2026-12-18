@@ -1,0 +1,22 @@
+@use 'mixins' as *;
+
+.button {
+  @include header-control;
+  width: 40px;
+
+  > * {
+    width: 18px;
+    height: 18px;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+}
+
+.active {
+  border-color: var(--accent-border);
+  background: var(--control-fill-active);
+}

@@ -1,0 +1,35 @@
+@use 'variables' as *;
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--space-lg);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-field);
+  color: var(--text-color);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: var(--text-small-lh);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color $transition-fast;
+
+  &::placeholder {
+    color: var(--text-muted);
+  }
+
+  &:focus {
+    border-color: var(--accent-border);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--error-color);
+  }
+}

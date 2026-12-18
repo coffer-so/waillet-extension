@@ -1,0 +1,71 @@
+@use 'mixins' as *;
+@use 'variables' as *;
+
+.anchor {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.trigger {
+  @include button-reset;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  color: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-link);
+    outline-offset: 2px;
+  }
+}
+
+.menu {
+  @include dropdown-surface;
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: var(--space-2xs);
+  border-radius: var(--radius-lg);
+  overscroll-behavior: contain;
+}
+
+.start {
+  left: 0;
+}
+
+.end {
+  right: 0;
+}
+
+.item {
+  @include button-reset;
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-lg);
+  border-radius: var(--radius-md);
+  color: var(--text-color);
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: var(--text-small-lh);
+  text-align: left;
+  white-space: nowrap;
+  transition: background $transition-fast;
+
+  @include hover {
+    background: var(--surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-link);
+    outline-offset: -2px;
+  }
+}
+
+.negative {
+  color: var(--error-color);
+}
