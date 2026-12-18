@@ -18,7 +18,7 @@ import type {
 } from '@wallet-standard/features'
 import bs58 from 'bs58'
 
-import { SOLANA_CHAIN } from '@/shared/config/chains'
+import { SOLANA_CHAIN } from '@/shared/config/chainIds'
 import { RpcError } from '@/shared/lib/messaging/protocol'
 import type { SolanaDappParams, SolanaDappResults } from '@/shared/types/dapp'
 

@@ -1,4 +1,4 @@
-import { AVALANCHE_CHAIN_ID_HEX } from '@/shared/config/chains'
+import { AVALANCHE_CHAIN_ID_HEX } from '@/shared/config/chainIds'
 import { RpcError } from '@/shared/lib/messaging/protocol'
 import type { DappMethod } from '@/shared/lib/messaging/protocol'
 

@@ -34,6 +34,7 @@ type StorageChanges = Record<string, Browser.storage.StorageChange>
 type RouterDeps = {
   now?: () => number
   createId?: () => string
+  pendingTtlMs?: number
 }
 
 type OpenRequest = {
@@ -41,11 +42,13 @@ type OpenRequest = {
   pageId: string
   windowId: number | null
   respond: (response: DappResponse) => void
+  timer: ReturnType<typeof setTimeout> | null
 }
 
 type Outcome = { result: unknown } | { error: RpcErrorShape }
 
 const AVALANCHE_CHAIN_ID_HEX = '0xa86a'
+const PENDING_TTL_MS = 4 * 60 * 1000 + 50 * 1000
 const WALLET_KEYS: readonly string[] = [
   StorageKeys.addresses,
   StorageKeys.activeChain,
@@ -131,6 +134,7 @@ const changed = (change: Browser.storage.StorageChange | undefined) =>
 export const createRouter = (deps: RouterDeps = {}) => {
   const now = deps.now ?? Date.now
   const createId = deps.createId ?? (() => crypto.randomUUID())
+  const pendingTtlMs = deps.pendingTtlMs ?? PENDING_TTL_MS
   const cooldown = createCooldown(now)
   const open = new Map<string, OpenRequest>()
   const connectedTabs = new Map<number, Set<ChainId>>()
@@ -147,12 +151,26 @@ export const createRouter = (deps: RouterDeps = {}) => {
       ? toDappError(pageId, outcome.error)
       : toDappResult(pageId, outcome.result)
 
-  const settle = (id: string, outcome: Outcome) => {
+  const take = (id: string) => {
     const entry = open.get(id)
     if (!entry) return null
     open.delete(id)
+    if (entry.timer !== null) clearTimeout(entry.timer)
+    return entry
+  }
+
+  const settle = (id: string, outcome: Outcome) => {
+    const entry = take(id)
+    if (!entry) return null
     entry.respond(reply(entry.pageId, outcome))
     return entry
+  }
+
+  const expire = (id: string) => {
+    const entry = settle(id, { error: RpcError.expired })
+    if (entry && entry.windowId !== null) {
+      void approvalWindows.close(entry.windowId)
+    }
   }
 
   const requestApproval = (
@@ -185,8 +203,10 @@ export const createRouter = (deps: RouterDeps = {}) => {
         pageId: request.id,
         windowId: null,
         respond: resolve,
+        timer: null,
       }
       open.set(id, entry)
+      entry.timer = setTimeout(() => expire(id), pendingTtlMs)
       approvalWindows
         .open(id)
         .catch(() => null)
@@ -222,7 +242,11 @@ export const createRouter = (deps: RouterDeps = {}) => {
         : toDappError(id, RpcError.chainNotAllowed)
     }
     const address = await readAddress(chain)
-    if (!address) return toDappError(id, RpcError.unauthorized)
+    if (!address) {
+      return method === 'eth_accounts'
+        ? toDappResult(id, [])
+        : toDappError(id, RpcError.unauthorized)
+    }
     const granted = (await grants.find(chain, origin))?.address === address
     if (granted) trackTab(tabId, chain)
 
@@ -281,9 +305,8 @@ export const createRouter = (deps: RouterDeps = {}) => {
   const answer = async (
     message: Extract<ApprovalMessage, { op: 'answer' }>
   ): Promise<ApprovalAnswerReply> => {
-    const entry = open.get(message.id)
+    const entry = take(message.id)
     if (!entry) return { ok: false }
-    open.delete(message.id)
     const outcome: Outcome | null = message.error
       ? { error: message.error }
       : await resolveResult(entry.request, message.result)

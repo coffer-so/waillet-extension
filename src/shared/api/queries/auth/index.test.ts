@@ -70,6 +70,21 @@ describe('login', () => {
     expect(body.signature).toBe(btoa(String.fromCharCode(...Array(64).fill(7))))
     expect(mock.calls[1]?.headers.Authorization).toBeUndefined()
   })
+
+  it.each(['', 'line\nAudience: other', 'AB'.repeat(16), 'ab'.repeat(17)])(
+    'refuses to sign a malformed challenge nonce %j',
+    async (nonce) => {
+      const mock = mockAgentAdapter(() => ({ status: 200, data: { nonce } }))
+      restore = mock.restore
+      const sign = vi.fn(async () => new Uint8Array(64))
+
+      await expect(
+        login({ address: 'addr', device: 'dev', sign })
+      ).rejects.toThrow()
+      expect(sign).not.toHaveBeenCalled()
+      expect(mock.calls).toHaveLength(1)
+    }
+  )
 })
 
 describe('getDeviceId', () => {

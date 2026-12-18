@@ -28,6 +28,8 @@ export const buildLoginMessage = (params: LoginMessageParams) => {
   ].join('\n')
 }
 
+const NONCE_PATTERN = /^[0-9a-f]{32}$/
+
 const toBase64 = (bytes: Uint8Array) =>
   btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
 
@@ -47,6 +49,9 @@ export const createLogin = async (params: CreateLoginParams) => {
 export const login = async (params: LoginParams) => {
   const { address, device, sign } = params
   const { nonce } = await getChallenge({ address, device })
+  if (typeof nonce !== 'string' || !NONCE_PATTERN.test(nonce)) {
+    throw new Error('Invalid login challenge')
+  }
   const message = buildLoginMessage({ address, device, nonce })
   const signature = await sign(new TextEncoder().encode(message))
   return createLogin({

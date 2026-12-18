@@ -397,6 +397,35 @@ describe('background router', () => {
     ).resolves.toMatchObject({ result: [] })
   })
 
+  it('answers empty accounts to eth_accounts when no wallet exists', async () => {
+    await browser.storage.local.remove(StorageKeys.addresses)
+    const router = createRouter({ now, createId })
+    await expect(
+      router.handleDapp(request('eth_accounts', [], 'avalanche'), pageSender())
+    ).resolves.toMatchObject({ result: [] })
+  })
+
+  it('expires a pending request and closes its window after the ttl', async () => {
+    await seedGrant()
+    const closeWindow = vi.spyOn(fakeBrowser.windows, 'remove')
+    const router = createRouter({ now, createId, pendingTtlMs: 30 })
+    const reply = router.handleDapp(
+      request('signMessage', { message: 'aGk=' }),
+      pageSender()
+    )
+    await vi.waitFor(() => expect(createWindow).toHaveBeenCalled())
+    const windowId = await lastWindowId()
+
+    await expect(reply).resolves.toEqual({
+      id: 'page-signMessage',
+      error: RpcError.expired,
+    })
+    await vi.waitFor(() => expect(closeWindow).toHaveBeenCalledWith(windowId))
+    await expect(
+      router.handleApproval({ op: 'get', id: 'id-1' }, popupSender())
+    ).resolves.toEqual({ request: null })
+  })
+
   it('refuses a method sent for the wrong chain', async () => {
     const router = createRouter({ now, createId })
     await expect(

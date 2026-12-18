@@ -1,6 +1,17 @@
 import type { ChainId, TokenRef } from '@/shared/types/chain'
 
+import {
+  AVALANCHE_CHAIN_ID,
+  SOLANA_GENESIS_HASH,
+} from './chainIds'
 import { Env } from './env'
+
+export {
+  AVALANCHE_CHAIN_ID,
+  AVALANCHE_CHAIN_ID_HEX,
+  SOLANA_CHAIN,
+  SOLANA_GENESIS_HASH,
+} from './chainIds'
 
 type ChainMeta = {
   label: string
@@ -11,11 +22,6 @@ type ChainMeta = {
   chainId?: number
 }
 
-export const SOLANA_GENESIS_HASH =
-  '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d'
-export const SOLANA_CHAIN = 'solana:mainnet'
-export const AVALANCHE_CHAIN_ID = 43114
-export const AVALANCHE_CHAIN_ID_HEX = '0xa86a'
 
 export const ChainDictionary = {
   solana: {
