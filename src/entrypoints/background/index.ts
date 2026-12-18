@@ -10,6 +10,7 @@ import {
 
 import { isExtensionSender } from './lib/isExtensionSender'
 import { createRouter } from './lib/router'
+import { stripRpcOrigin } from './lib/rpcOrigin'
 import { createSessionStash } from './lib/sessionStash'
 
 const LOCK_ALARM = 'cwallet-lock'
@@ -17,6 +18,7 @@ const LOCK_ALARM = 'cwallet-lock'
 export default defineBackground(() => {
   void browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
   void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+  void stripRpcOrigin().catch(() => undefined)
 
   const stash = createSessionStash(Date.now)
   const router = createRouter()

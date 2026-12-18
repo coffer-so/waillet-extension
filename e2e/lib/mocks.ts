@@ -191,7 +191,7 @@ const answerAgent = async (route: Route) => {
 }
 
 export const mockSolanaRpc = (target: BrowserContext) =>
-  target.route('https://solana-rpc.publicnode.com/**', answerRpc)
+  target.route('https://api.mainnet-beta.solana.com/**', answerRpc)
 
 export const blockAvalancheRpc = (target: BrowserContext) =>
   target.route('https://api.avax.network/**', (route) => route.abort())

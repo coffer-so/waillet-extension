@@ -12,10 +12,14 @@ export default defineConfig({
   manifest: {
     name: 'CWallet',
     description: 'Agent wallet for Solana and Avalanche',
-    permissions: ['storage', 'alarms', 'sidePanel'],
+    permissions: [
+      'storage',
+      'alarms',
+      'sidePanel',
+      'declarativeNetRequestWithHostAccess',
+    ],
     host_permissions: [
       toHostPattern(agentApiUrl),
-      'https://solana-rpc.publicnode.com/*',
       'https://api.avax.network/*',
       'https://api.coffer.so/*',
       'https://api.mainnet-beta.solana.com/*',

@@ -8,7 +8,7 @@ export const Env = {
   ),
   solanaRpcUrl: read(
     import.meta.env.VITE_SOLANA_RPC_URL,
-    'https://solana-rpc.publicnode.com'
+    'https://api.mainnet-beta.solana.com'
   ),
   cofferApiUrl: read(
     import.meta.env.VITE_COFFER_API_URL,
