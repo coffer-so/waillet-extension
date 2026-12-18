@@ -22,7 +22,10 @@ import { assertMainnet, getConnection } from './rpc'
 import { assertSigner, signSolanaMessage, signSolanaTransaction } from './sign'
 import { buildSignInMessage } from './signInMessage'
 import { submitSolanaTransaction } from './submit'
-import { getPlanLastValidBlockHeight } from './transferPlan'
+import {
+  checkTransferPlanAccounts,
+  getPlanLastValidBlockHeight,
+} from './transferPlan'
 import type { ReviewStamp } from './types'
 
 type TransactionRequest = Extract<SignRequest, { kind: 'solana.transaction' }>
@@ -130,15 +133,35 @@ const reviewMessage = (
   }
 }
 
+const refusePlan = (
+  request: TransactionRequest,
+  reason: string,
+  reviewedAt: number
+): Review => ({
+  request,
+  status: 'wouldFail',
+  effects: [],
+  warnings: [],
+  fee: null,
+  counterparty: counterpartyOf(request),
+  undeterminedReason: reason,
+  reviewedAt,
+})
+
 const reviewTransaction = async (
   request: TransactionRequest,
   owner: string,
   reviewedAt: number
 ): Promise<Review> => {
+  stamps.delete(request)
+  const connection = getConnection()
+  await assertMainnet(connection)
+  const planProblem = await checkTransferPlanAccounts(request, connection)
+  if (planProblem) return refusePlan(request, planProblem, reviewedAt)
   const { blockhash, counterparty, ...review } = await reviewSolanaTransaction(
     request.transaction,
     owner,
-    getConnection()
+    connection
   )
   stamps.delete(request)
   if (review.status !== 'wouldFail') {

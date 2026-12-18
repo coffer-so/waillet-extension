@@ -14,17 +14,16 @@ export const sendChatMessage = async (
   params: SendChatParams
 ): Promise<ChatReply> => {
   const { ensureSession, setSession } = deps
-  const { message, chain, evmAddress } = params
+  const { message, chain, account, evmAddress } = params
   const session = await ensureSession()
   try {
-    const reply = await createChatMessage({
+    return await createChatMessage({
       session,
       message,
       chain,
+      account,
       evm_address: evmAddress,
     })
-    if (reply.session !== session) setSession(reply.session)
-    return reply
   } catch (error) {
     if (!(error instanceof ChatConflictError)) throw error
     const { session: next } = await createReset()

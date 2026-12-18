@@ -10,7 +10,11 @@ export type MockAgentCall = {
   headers: Record<string, unknown>
 }
 
-export type MockAgentReply = { status: number; data?: unknown }
+export type MockAgentReply = {
+  status: number
+  data?: unknown
+  headers?: Record<string, string>
+}
 
 const parseBody = (data: unknown) =>
   typeof data === 'string' && data.length > 0 ? JSON.parse(data) : data
@@ -32,7 +36,7 @@ export const mockAgentAdapter = (
       data: reply.data ?? { error: reply.status },
       status: reply.status,
       statusText: String(reply.status),
-      headers: {},
+      headers: reply.headers ?? {},
       config,
     }
     if (reply.status >= 400) {
