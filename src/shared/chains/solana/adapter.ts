@@ -14,9 +14,13 @@ import {
 } from '@/shared/types/review'
 
 import { getSolanaBalances } from './balances'
+import { buildCofferCreate, getCreatedLpMint } from './cofferCreate'
+import { buildCofferLiquidity } from './cofferLiquidity'
 import { buildCofferSwap } from './cofferSwap'
 import { confirmSolanaSignature } from './confirm'
 import { fromBase64, toBase64 } from './encoding'
+import { acceptsJupiterReview, buildJupiterSwap } from './jupiterSwap'
+import { acceptsKaminoReview, buildKamino } from './kamino'
 import { reviewSolanaTransaction } from './review'
 import { assertMainnet, getConnection } from './rpc'
 import { assertSigner, signSolanaMessage, signSolanaTransaction } from './sign'
@@ -161,14 +165,34 @@ const reviewTransaction = async (
   const { blockhash, counterparty, ...review } = await reviewSolanaTransaction(
     request.transaction,
     owner,
-    connection
+    connection,
+    request.source.type === 'agent',
+    request.source.type === 'agent' ? getCreatedLpMint(request) : undefined
   )
   stamps.delete(request)
+  if (!acceptsJupiterReview(request, review))
+    return refusePlan(request, 'jupiterMismatch', reviewedAt)
+  if (!acceptsKaminoReview(request, review))
+    return refusePlan(request, 'kaminoMismatch', reviewedAt)
+  if (
+    request.source.type === 'agent' &&
+    (review.status !== 'ok' ||
+      !review.fee ||
+      review.warnings.length ||
+      review.effects.some((effect) => effect.type === 'approval'))
+  )
+    return refusePlan(
+      request,
+      review.undeterminedReason ?? 'simulationRequired',
+      reviewedAt
+    )
   if (review.status !== 'wouldFail') {
     stamps.set(request, {
       reviewedAt,
       blockhash,
       lastValidBlockHeight: getPlanLastValidBlockHeight(request),
+      transaction: request.transaction,
+      submit: request.submit,
     })
   }
   return {
@@ -213,6 +237,11 @@ const executeTransaction = async (
   stamp: ReviewStamp
 ): Promise<ExecuteResult> => {
   const { address, secretKey } = keys.solana
+  if (
+    stamp.transaction !== request.transaction ||
+    stamp.submit !== request.submit
+  )
+    throw new StaleReviewError()
   const transaction = VersionedTransaction.deserialize(
     fromBase64(request.transaction)
   )
@@ -224,7 +253,7 @@ const executeTransaction = async (
   await assertUnlocked()
   signSolanaTransaction(transaction, secretKey)
   const raw = transaction.serialize()
-  if (!request.submit) {
+  if (!stamp.submit) {
     return { kind: 'solana.signed', signedTransaction: toBase64(raw) }
   }
   const [feePayerSignature] = transaction.signatures
@@ -277,8 +306,17 @@ export const solanaAdapter: ChainAdapter = {
   chain: 'solana',
   getBalances: (address) => getSolanaBalances(address),
   buildAction: async (intent, owner) => {
+    if (intent.family === 'kamino')
+      return buildKamino({ ...intent, operation: intent.op }, owner)
+    if (intent.family === 'jupiter') return buildJupiterSwap(intent, owner)
     if (intent.family === 'coffer') {
-      return buildCofferSwap(intent, owner)
+      if (intent.op === 'swap') return buildCofferSwap(intent, owner)
+      if (intent.op === 'create')
+        return buildCofferCreate({ sol: intent.sol, usdc: intent.usdc }, owner)
+      return buildCofferLiquidity(
+        { ...intent, operation: intent.op === 'add' ? 'deposit' : 'withdraw' },
+        owner
+      )
     }
     throw new Error('Unsupported action')
   },

@@ -11,6 +11,7 @@ import {
   EmptyMessageError,
   MessageTooLongError,
   QuotaError,
+  SensitiveMessageError,
 } from '@/shared/api/queries/chat'
 import type { SendChatParams } from '@/shared/api/queries/chat'
 import { LockedError } from '@/shared/lib/errors'
@@ -28,6 +29,7 @@ export type AgentTurn = {
   account: string
   evmAddress?: EvmAddress
   isCurrent: (reply: ChatReply) => boolean
+  canRetry?: () => boolean
   extras: (reply: ChatReply) => AgentDataPart[]
 }
 
@@ -42,6 +44,7 @@ const WORDS_PER_CHUNK = 2
 const MAX_STEPS = 80
 
 const shownErrors = [
+  SensitiveMessageError,
   ChatConflictError,
   QuotaError,
   MessageTooLongError,
@@ -49,6 +52,12 @@ const shownErrors = [
 ]
 
 export const chatErrorCopy = (error: unknown) => {
+  if (
+    error instanceof QuotaError &&
+    error.retryAfterMs &&
+    error.retryAfterMs > 0
+  )
+    return `Chat limit reached. Try again in ${Math.ceil(error.retryAfterMs / 1000)}s.`
   if (error instanceof WalletUiMismatchError)
     return ChatCopyDictionary.unverifiedReply
   return shownErrors.some((type) => error instanceof type) &&
@@ -176,13 +185,27 @@ export const createAgentTransport = (
     let reply: ChatReply
     try {
       abortSignal?.throwIfAborted()
-      reply = await send({
-        signal: abortSignal,
-        message,
-        chain: turn.chain,
-        account: turn.account,
-        evmAddress: turn.evmAddress,
-      })
+      const request = () =>
+        send({
+          signal: abortSignal,
+          message,
+          chain: turn.chain,
+          account: turn.account,
+          evmAddress: turn.evmAddress,
+        })
+      try {
+        reply = await request()
+      } catch (error) {
+        // Only a short, explicit rejection is safe to retry. Never replay a
+        // timeout or an accepted turn, or carry one into another wallet.
+        const delay = error instanceof QuotaError ? error.retryAfterMs : null
+        if (!delay || delay < 0 || delay > 2000 || !turn.canRetry?.())
+          throw error
+        await wait(delay, abortSignal)
+        abortSignal?.throwIfAborted()
+        if (!turn.canRetry()) throw new ChatConflictError()
+        reply = await request()
+      }
     } catch (error) {
       abortSignal?.throwIfAborted()
       if (error instanceof LockedError) throw error

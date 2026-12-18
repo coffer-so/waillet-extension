@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from 'react-router'
 
 import { useSession } from '@/providers/SessionProvider'
 import { AppRoutes } from '@/shared/constants/routes'
+import { DuplicateProfileError } from '@/shared/lib/vault/profiles'
 import { Button } from '@/shared/ui/Button'
 import { InputField } from '@/shared/ui/InputField'
 
@@ -33,8 +34,13 @@ export const SetPassword = () => {
   const onSubmit = handleSubmit(async (values) => {
     try {
       await createWallet(mnemonic, values.password)
-    } catch {
-      setError('root', { message: OnboardingCopyDictionary.createFailed })
+    } catch (error) {
+      setError('root', {
+        message:
+          error instanceof DuplicateProfileError
+            ? OnboardingCopyDictionary.duplicateWallet
+            : OnboardingCopyDictionary.createFailed,
+      })
       return
     }
     void navigate(AppRoutes.home, { replace: true })

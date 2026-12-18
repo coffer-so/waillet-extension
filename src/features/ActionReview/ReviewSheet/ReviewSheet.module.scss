@@ -30,6 +30,27 @@
   color: var(--text-secondary);
 }
 
+.summary {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  dt {
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+}
+
 .error {
   color: var(--error-color);
 }

@@ -8,6 +8,7 @@ import type { ResetReply } from '@/shared/types/agent'
 import { agentApi, AgentApiError } from '../../instances/agent'
 import { ApiRoutes } from '../../routes'
 
+import { containsSensitiveMaterial } from './sensitive'
 import type { ChatMessageParams, WalletOpenParams } from './types'
 
 export type * from './types'
@@ -19,6 +20,8 @@ export const ChatErrorDictionary = {
   quota: 'Chat limit reached. Try again later.',
   tooLong: `Message is longer than ${MAX_MESSAGE_LENGTH} characters`,
   empty: 'Message is empty',
+  sensitive:
+    'Message blocked locally. Remove recovery words, private keys or credentials.',
 } as const satisfies Record<string, string>
 
 export class ChatConflictError extends Error {
@@ -54,6 +57,21 @@ export class EmptyMessageError extends Error {
   }
 }
 
+export class SensitiveMessageError extends Error {
+  override name = 'SensitiveMessageError'
+  constructor() {
+    super(ChatErrorDictionary.sensitive)
+  }
+}
+
+export const validateChatMessage = (text: string) => {
+  const message = text.trim()
+  if (message.length === 0) throw new EmptyMessageError()
+  if (message.length > MAX_MESSAGE_LENGTH) throw new MessageTooLongError()
+  if (containsSensitiveMaterial(message)) throw new SensitiveMessageError()
+  return message
+}
+
 const toChatError = (error: unknown) => {
   if (error instanceof AgentApiError && error.status === 409) {
     return new ChatConflictError()
@@ -77,9 +95,7 @@ const postChat = async (body: object, signal?: AbortSignal) => {
 
 export const createChatMessage = async (params: ChatMessageParams) => {
   const { session, chain, account, evm_address } = params
-  const message = params.message.trim()
-  if (message.length === 0) throw new EmptyMessageError()
-  if (message.length > MAX_MESSAGE_LENGTH) throw new MessageTooLongError()
+  const message = validateChatMessage(params.message)
   const body =
     chain === 'avalanche'
       ? { session, message, chain, evm_address, uiVersion: WALLET_UI_VERSION }

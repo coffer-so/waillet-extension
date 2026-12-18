@@ -1,6 +1,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import bs58 from 'bs58'
 
+import quotes from '../../src/shared/lib/walletUi/fixtures/quotes.json' with { type: 'json' }
 import transfer from '../../src/shared/lib/walletUi/fixtures/solana-send.json' with { type: 'json' }
 import solanaWelcome from '../../src/shared/lib/walletUi/fixtures/wallet-open.json' with { type: 'json' }
 import avalancheWelcome from '../../src/shared/lib/walletUi/fixtures/wallet-open-unavailable.json' with { type: 'json' }
@@ -185,6 +186,14 @@ const answerAgent = async (route: Route) => {
           issuedAt,
           account: isEvm ? body.evm_address : OWNER,
         },
+      })
+    }
+    if (body.chain === 'solana' && body.message === 'свапни 0,1 SOL на USDC') {
+      return json(route, {
+        ...quotes,
+        answer: 'Обмен 0,1 SOL на USDC.',
+        session: SESSION,
+        ui: { ...quotes.ui, account: OWNER, issuedAt },
       })
     }
     if (

@@ -173,3 +173,10 @@
   font-size: var(--text-small);
   line-height: var(--text-small-lh);
 }
+
+.group-label {
+  padding: var(--space-2xs) var(--space-lg) 0;
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+}

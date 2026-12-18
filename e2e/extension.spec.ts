@@ -82,6 +82,47 @@ test('connects a dApp through Wallet Standard and EIP-6963', async () => {
   await dapp.close()
 })
 
+test('one Russian swap message offers local Coffer review without signing', async () => {
+  const { context, extensionId } = await launchExtension()
+  try {
+    // Playwright matches the latest route first. Deny all unmocked traffic.
+    await context.route(/^https?:/, (route) => route.abort())
+    await mockSolanaRpc(context)
+    await blockAvalancheRpc(context)
+    await mockAgentApi(context)
+    const sentBefore = sentTransactions.length
+    const messages: string[] = []
+    context.on('request', (request) => {
+      if (
+        request.method() !== 'POST' ||
+        request.url() !== 'https://waillet-be.coffer.so/v1/chat'
+      )
+        return
+      const { message } = request.postDataJSON() as { message?: string }
+      if (message) messages.push(message)
+    })
+    const page = await openSidePanel(context, extensionId)
+    await importTestWallet(page)
+    await expect(page.getByText('HAgk…Kpqk')).toBeVisible({ timeout: 20_000 })
+    const command = 'свапни 0,1 SOL на USDC'
+    await page.getByPlaceholder('Ask the agent').fill(command)
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const card = page.getByRole('article', { name: 'Coffer swap' })
+    await expect(card).toBeVisible({ timeout: 15_000 })
+    await expect(card.getByText('0.1 SOL → ≈15 USDC')).toBeVisible()
+    const review = card.getByRole('button', { name: 'Review Coffer' })
+    await expect(review).toBeEnabled()
+    await review.click({ trial: true })
+    await expect(
+      page.getByRole('button', { name: 'Sign', exact: true })
+    ).toHaveCount(0)
+    expect(messages).toEqual([command])
+    expect(sentTransactions).toHaveLength(sentBefore)
+  } finally {
+    await context.close()
+  }
+})
+
 test('signs an agent transfer plan against an intercepted RPC', async () => {
   const { context, extensionId } = await launchExtension()
   await mockSolanaRpc(context)

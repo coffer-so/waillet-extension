@@ -4,6 +4,7 @@ import cn from 'classnames'
 
 import { useModal } from '@/providers/ModalProvider'
 import { useNetwork } from '@/providers/NetworkProvider'
+import { useWalletProfiles } from '@/providers/SessionProvider'
 import copySvg from '@/shared/assets/icons/actions/copy.svg?raw'
 import chevronDownSvg from '@/shared/assets/icons/arrows/chevron-down.svg?raw'
 import checkSvg from '@/shared/assets/icons/status/check.svg?raw'
@@ -15,6 +16,7 @@ import { shortenAddress } from '@/shared/utils/format'
 
 import s from './AccountSwitcher.module.scss'
 import { RenameAccountModal } from './components/RenameAccountModal'
+import { WalletOption } from './components/WalletOption'
 import { useAccountName } from './lib/useAccountName'
 
 type Props = { addresses: WalletAddresses }
@@ -24,6 +26,8 @@ const AccountSwitcherCopyDictionary = {
   copy: 'Copy address',
   copied: 'Address copied',
   accounts: 'Accounts',
+  wallets: 'Wallets',
+  addWallet: 'Add or import wallet',
 } as const satisfies Record<string, string>
 
 const CHAIN_ORDER = ['solana', 'avalanche'] as const satisfies ChainId[]
@@ -33,6 +37,7 @@ export const AccountSwitcher = (props: Props) => {
   const { activeChain, setActiveChain } = useNetwork()
   const { copy, copied } = useClipboard()
   const { openModal } = useModal()
+  const { profiles, switchWallet, addWallet } = useWalletProfiles()
   const name = useAccountName(addresses.solana)
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<HTMLDivElement>(null)
@@ -58,6 +63,19 @@ export const AccountSwitcher = (props: Props) => {
   const select = (chain: ChainId) => {
     setOpen(false)
     if (chain !== activeChain) void setActiveChain(chain)
+  }
+
+  // Switching or adding locks every window; the session guard then routes to
+  // unlock or onboarding for the next wallet.
+  const selectWallet = (id: string) => {
+    setOpen(false)
+    if (profiles.some((profile) => profile.id === id && !profile.active))
+      void switchWallet(id).catch(() => undefined)
+  }
+
+  const add = () => {
+    setOpen(false)
+    void addWallet().catch(() => undefined)
   }
 
   return (
@@ -139,6 +157,26 @@ export const AccountSwitcher = (props: Props) => {
             type="button"
           >
             {AccountSwitcherCopyDictionary.rename}
+          </button>
+          <div className={s.divider} role="separator" />
+          <span className={s.groupLabel}>
+            {AccountSwitcherCopyDictionary.wallets}
+          </span>
+          {profiles.map((profile, index) => (
+            <WalletOption
+              key={profile.id}
+              index={index}
+              onSelect={selectWallet}
+              profile={profile}
+            />
+          ))}
+          <button
+            className={cn(s.option, s.rename)}
+            onClick={add}
+            role="menuitem"
+            type="button"
+          >
+            {AccountSwitcherCopyDictionary.addWallet}
           </button>
         </div>
       )}

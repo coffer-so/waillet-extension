@@ -3,24 +3,40 @@ import type { ReactNode } from 'react'
 
 import { browser } from 'wxt/browser'
 
+import { deriveKeys } from '@/shared/lib/keyring/derive'
 import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
 import { session } from '@/shared/lib/session/client'
 import { SESSION_LOCKED } from '@/shared/lib/session/events'
 import { withKeys } from '@/shared/lib/session/withKeys'
 import { lockVault } from '@/shared/lib/vault/crypto'
 import { strongPassword, passwordRule } from '@/shared/lib/vault/password'
-import { clearVault, readVault, writeVault } from '@/shared/lib/vault/store'
+import {
+  addProfile,
+  listProfiles,
+  parkActiveProfile,
+  removeProfile,
+  restoreParkedProfile,
+  switchProfile,
+  withVaultLock,
+} from '@/shared/lib/vault/profiles'
+import type { WalletProfile } from '@/shared/lib/vault/profiles'
+import { clearVault, readVault } from '@/shared/lib/vault/store'
 import { unlockStoredVault } from '@/shared/lib/vault/unlock'
 import type { WalletAddresses } from '@/shared/types/chain'
 
-import { SessionContext } from './SessionContext'
-import type { SessionContextValue, SessionStatus } from './useSession'
+import { SessionContext, WalletProfilesContext } from './SessionContext'
+import type {
+  SessionContextValue,
+  SessionStatus,
+  WalletProfilesValue,
+} from './useSession'
 
 type Props = { children: ReactNode }
 
 type SessionState = {
   status: SessionStatus
   addresses: WalletAddresses | null
+  profiles: WalletProfile[]
 }
 
 const REFRESH_INTERVAL_MS = 5_000
@@ -51,34 +67,37 @@ const deriveAddresses = () =>
 
 const readSessionState = async (): Promise<SessionState> => {
   const vault = await readVault()
-  if (!vault) return { status: 'noWallet', addresses: null }
+  const profiles = await listProfiles()
+  if (!vault) return { status: 'noWallet', addresses: null, profiles }
   const addresses = await readStoredAddresses()
   const key = await session.get()
-  if (!key) return { status: 'locked', addresses }
+  if (!key) return { status: 'locked', addresses, profiles }
   return {
     status: 'unlocked',
     addresses: addresses ?? (await deriveAddresses().catch(() => null)),
+    profiles,
   }
 }
 
-const unlockWithPassword = async (password: string) => {
-  const key = await unlockStoredVault(password)
-  await session.set(key)
-  try {
-    const addresses = await deriveAddresses()
-    await browser.storage.local.set({ [StorageKeys.addresses]: addresses })
-    return addresses
-  } catch (error) {
-    await session.clear()
-    throw error
-  }
+// Only the public Solana address leaves this function; secrets are zeroed.
+const solanaAddressOf = (mnemonic: string) => {
+  const keys = deriveKeys(mnemonic)
+  keys.solana.secretKey.fill(0)
+  keys.avalanche.privateKey.fill(0)
+  return keys.solana.address
 }
+
+const PROFILE_KEYS: readonly string[] = [
+  StorageKeys.vault,
+  StorageKeys.walletProfiles,
+]
 
 export const SessionProvider = (props: Props) => {
   const { children } = props
   const [state, setState] = useState<SessionState>({
     status: 'loading',
     addresses: null,
+    profiles: [],
   })
   const busyRef = useRef(0)
   const generationRef = useRef(0)
@@ -90,6 +109,7 @@ export const SessionProvider = (props: Props) => {
     const next = await readSessionState().catch((): SessionState => ({
       status: 'locked',
       addresses: null,
+      profiles: [],
     }))
     if (busyRef.current > 0 || generation !== generationRef.current) return
     setState(next)
@@ -109,10 +129,16 @@ export const SessionProvider = (props: Props) => {
     void refresh()
     const interval = setInterval(() => void refresh(), REFRESH_INTERVAL_MS)
     const onFocus = () => void refresh()
+    // Another window switched, added or removed a wallet.
+    const onStorage = (changes: Record<string, unknown>) => {
+      if (PROFILE_KEYS.some((key) => key in changes)) void refresh()
+    }
     window.addEventListener('focus', onFocus)
     window.addEventListener(SESSION_LOCKED, onFocus)
+    browser.storage.local.onChanged.addListener(onStorage)
     return () => {
       clearInterval(interval)
+      browser.storage.local.onChanged.removeListener(onStorage)
       window.removeEventListener('focus', onFocus)
       window.removeEventListener(SESSION_LOCKED, onFocus)
     }
@@ -138,26 +164,40 @@ export const SessionProvider = (props: Props) => {
     }
   }, [unlocked])
 
-  const unlock = useCallback(
-    (password: string) =>
-      run(async () => {
-        const addresses = await unlockWithPassword(password)
+  const unlockWithPassword = useCallback(async (password: string) => {
+    // Keep the key, address cache and displayed profile bound to the same
+    // vault until the unlock callback releases the cross-window lock.
+    await unlockStoredVault(password, async (key) => {
+      try {
+        await session.set(key)
+        const addresses = await deriveAddresses()
+        await browser.storage.local.set({ [StorageKeys.addresses]: addresses })
+        const profiles = await listProfiles()
         lastTouchRef.current = Date.now()
-        setState({ status: 'unlocked', addresses })
-      }),
-    [run]
+        setState({ status: 'unlocked', addresses, profiles })
+      } catch (error) {
+        await session.clear()
+        throw error
+      }
+    })
+  }, [])
+
+  const unlock = useCallback(
+    (password: string) => run(() => unlockWithPassword(password)),
+    [run, unlockWithPassword]
   )
 
   const createWallet = useCallback(
     (mnemonic: string, password: string) =>
       run(async () => {
         if (!strongPassword(password)) throw new Error(passwordRule)
-        await writeVault(await lockVault(mnemonic, password))
-        const addresses = await unlockWithPassword(password)
-        lastTouchRef.current = Date.now()
-        setState({ status: 'unlocked', addresses })
+        await addProfile(
+          await lockVault(mnemonic, password),
+          solanaAddressOf(mnemonic)
+        )
+        await unlockWithPassword(password)
       }),
-    [run]
+    [run, unlockWithPassword]
   )
 
   const lock = useCallback(
@@ -169,22 +209,67 @@ export const SessionProvider = (props: Props) => {
     [run]
   )
 
-  const resetWallet = useCallback(
+  // Any wallet change revokes every window's session; the next wallet must be
+  // unlocked with its own password.
+  const settle = useCallback(async () => {
+    await session.clear()
+    setState(await readSessionState())
+  }, [])
+
+  const switchWallet = useCallback(
+    (id: string) =>
+      run(async () => {
+        await switchProfile(id)
+        await settle()
+      }),
+    [run, settle]
+  )
+
+  const addWallet = useCallback(
     () =>
       run(async () => {
-        await session.clear()
-        await clearVault()
-        await browser.storage.local.remove([
-          StorageKeys.vaultUnlockAttempts,
-          StorageKeys.grants,
-          StorageKeys.addresses,
-          StorageKeys.activeChain,
-          StorageKeys.accountName,
-        ])
-        setState({ status: 'noWallet', addresses: null })
+        await parkActiveProfile()
+        await settle()
       }),
-    [run]
+    [run, settle]
   )
+
+  const cancelAddWallet = useCallback(
+    () =>
+      run(async () => {
+        await restoreParkedProfile()
+        await settle()
+      }),
+    [run, settle]
+  )
+
+  const eraseAll = useCallback(async () => {
+    await session.clear()
+    await withVaultLock(async () => {
+      await clearVault()
+      await browser.storage.local.remove([
+        StorageKeys.walletProfiles,
+        StorageKeys.vaultUnlockAttempts,
+        StorageKeys.grants,
+        StorageKeys.addresses,
+        StorageKeys.activeChain,
+        StorageKeys.accountName,
+      ])
+    })
+    setState({ status: 'noWallet', addresses: null, profiles: [] })
+  }, [])
+
+  const removeWallet = useCallback(
+    (id: string) =>
+      run(async () => {
+        const remaining = await removeProfile(id)
+        if (remaining === 0) await eraseAll()
+        else await settle()
+      }),
+    [run, settle, eraseAll]
+  )
+
+  const resetWallet = useCallback(() => run(eraseAll), [run, eraseAll])
 
   const value = useMemo<SessionContextValue>(
     () => ({
@@ -195,8 +280,23 @@ export const SessionProvider = (props: Props) => {
       createWallet,
       resetWallet,
     }),
-    [state, unlock, lock, createWallet, resetWallet]
+    [state.status, state.addresses, unlock, lock, createWallet, resetWallet]
   )
 
-  return <SessionContext value={value}>{children}</SessionContext>
+  const wallets = useMemo<WalletProfilesValue>(
+    () => ({
+      profiles: state.profiles,
+      switchWallet,
+      addWallet,
+      cancelAddWallet,
+      removeWallet,
+    }),
+    [state.profiles, switchWallet, addWallet, cancelAddWallet, removeWallet]
+  )
+
+  return (
+    <SessionContext value={value}>
+      <WalletProfilesContext value={wallets}>{children}</WalletProfilesContext>
+    </SessionContext>
+  )
 }

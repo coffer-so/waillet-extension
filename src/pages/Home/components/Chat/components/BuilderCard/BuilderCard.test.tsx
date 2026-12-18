@@ -58,7 +58,7 @@ describe('external protocol actions', () => {
         family,
         operation,
         'solana',
-        family + ' ' + operation + ' 123 USDC'
+        family + ' ' + operation
       )
       expect(result.builders).toEqual([])
       expect(result.transactions).toEqual([])
@@ -97,9 +97,52 @@ describe('external protocol actions', () => {
       partsFor('kamino', 'supply', 'avalanche'),
       partsFor('jupiter', 'swap', 'solana', null),
       partsFor('avalanche', 'lp', 'avalanche'),
+      partsFor('kamino', 'repay', 'solana', 'kamino borrow 1 SOL'),
+      partsFor('kamino', 'borrow', 'solana', 'kamino borrow 1 SOL?'),
+      partsFor('jupiter', 'swap', 'solana', 'swap 1 SOL to USDC on Coffer'),
     ])
       expect(result).toEqual({ parts: [], builders: [], transactions: [] })
   })
+
+  it.each([
+    ['kamino', 'supply', 'Kamino supply 1 USDC'],
+    ['kamino', 'borrow', 'Kamino borrow 1 SOL'],
+    ['jupiter', 'swap', 'Jupiter swap 1 SOL to USDC'],
+    [
+      'coffer',
+      'add',
+      'Coffer add 1 USDC to 6NjpZAqu5BHnNf9xMKgesVS6WBGE4ZLT8DvrdsGCjLg5',
+    ],
+  ] as const)(
+    'uses the wallet for a complete %s %s command',
+    async (family, operation, command) => {
+      const result = partsFor(family, operation, 'solana', command)
+      const part = result.parts[0]
+      if (part?.type !== 'data-builder') throw new Error('Missing local action')
+      const actions = {
+        openBuilder: vi.fn(),
+        reviewTransaction: vi.fn(),
+        prefill: vi.fn(),
+      }
+      render(
+        <ChatActionsContext value={actions}>
+          <BuilderCard {...part.data} />
+        </ChatActionsContext>
+      )
+      expect(screen.queryByRole('link')).toBeNull()
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Review transaction' })
+      )
+      expect(actions.openBuilder).toHaveBeenCalledWith(
+        result.builders[0]?.cardId
+      )
+      expect(result.builders[0]?.intent).toMatchObject({
+        family,
+        op: operation,
+        amount: '1',
+      })
+    }
+  )
 
   it('keeps local Coffer swaps and send forms in the wallet', () => {
     const coffer = partsFor(

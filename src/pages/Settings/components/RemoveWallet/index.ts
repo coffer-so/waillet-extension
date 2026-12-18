@@ -1,0 +1,1 @@
+export { RemoveWallet } from './RemoveWallet'

@@ -1,3 +1,7 @@
 export { SessionProvider } from './SessionProvider'
-export { useSession } from './useSession'
-export type { SessionContextValue, SessionStatus } from './useSession'
+export { useSession, useWalletProfiles } from './useSession'
+export type {
+  SessionContextValue,
+  SessionStatus,
+  WalletProfilesValue,
+} from './useSession'

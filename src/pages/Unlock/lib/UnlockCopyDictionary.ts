@@ -6,4 +6,6 @@ export const UnlockCopyDictionary = {
   wrongPassword: 'Wrong password',
   failed: 'Could not unlock the wallet. Try again.',
   unlock: 'Unlock',
+  walletLabel: 'Wallet',
+  walletOption: 'Wallet',
 } as const satisfies Record<string, string>

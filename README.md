@@ -1,6 +1,6 @@
 # Waillet extension
 
-Waillet is a Chrome wallet for Solana and Avalanche. It shows balances, answers DeFi questions, and lets you review supported transfers and swaps before signing locally.
+Waillet is a Chrome wallet for Solana and Avalanche. Manage multiple wallets, check balances and DeFi positions, and review swaps, transfers and lending actions before signing locally.
 
 [Download the Chrome ZIP](https://github.com/coffer-so/waillet-extension/raw/refs/heads/main/releases/waillet-chrome.zip) or build it with Node.js 22 and `npm ci && npm run zip` (output in `.output/`). Unzip it, open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the extracted folder containing `manifest.json`.
 
@@ -34,6 +34,14 @@ cp .env.example .env
 ## Backend
 
 The agent API base URL comes from `VITE_AGENT_API_URL` (default `https://waillet-be.coffer.so`). Release builds only accept this exact HTTPS origin. Development allows explicit HTTP loopback. Wallet prices come from one fixed public Waillet feed without sending watched mints. The extension does not request token pictures.
+
+## One-message swaps
+
+Try `Swap 0.1 SOL to USDC`, `swap 25% of my SOL to USDC` or `свапни половину SOL на USDC`. The chat checks spendable funds, reserves 0.01 SOL when sizing a share, and compares available prices. Choose a route to build and simulate in the wallet. Verify the final minimum and fees before **Sign**. A separate quote is optional. Indicative prices can differ from a fresh local route.
+
+The Solana builders support Coffer, direct Jupiter SOL/USDC routes through Raydium V4 and Kamino Main Market SOL/USDC. Pool creation uses a separate wrap step and a 50/50 SOL/USDC pool. Check the starting price yourself. If you stop after wrapping, wSOL remains in your wallet. On Avalanche try `Swap 0.5 AVAX to native USDC`. Each approval or transaction needs its own review. Unsupported or unverifiable routes stay blocked.
+
+For an update, extract the ZIP to the same folder and click **Reload** in the extensions manager. Keep your recovery backup before changing installations. Never paste recovery words into chat.
 
 ## Plan
 

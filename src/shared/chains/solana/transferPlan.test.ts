@@ -1,3 +1,4 @@
+import { ed25519 } from '@noble/curves/ed25519.js'
 import {
   PublicKey,
   SystemProgram,
@@ -24,7 +25,9 @@ import {
 } from './transferPlan'
 
 const owner: string = TEST_ADDRESSES.solana
-const recipient = fixtureAddress(41)
+const recipient = new PublicKey(
+  ed25519.getPublicKey(new Uint8Array(32).fill(41))
+).toBase58()
 const mint = SolanaMints.USDC
 
 const ata = (wallet: string) =>
@@ -80,7 +83,7 @@ const transferChecked = (amount: bigint, destination: string, decimals = 6) => {
 }
 
 const solPlan = (overrides: Partial<TransferPlan> = {}): TransferPlan => ({
-  id: 'plan-1',
+  id: '7df217dc-d131-4f34-8148-6abc3ae50000',
   network: 'mainnet',
   sender: owner,
   recipient,
@@ -99,7 +102,7 @@ const solPlan = (overrides: Partial<TransferPlan> = {}): TransferPlan => ({
 })
 
 const splPlan = (overrides: Partial<TransferPlan> = {}): TransferPlan => ({
-  id: 'plan-2',
+  id: '7df217dc-d131-4f34-8148-6abc3ae50001',
   network: 'mainnet',
   sender: owner,
   recipient,
@@ -118,7 +121,7 @@ const splPlan = (overrides: Partial<TransferPlan> = {}): TransferPlan => ({
 })
 
 describe('verifyTransferPlan', () => {
-  it.skip('turns a single System transfer into a submit request', () => {
+  it('turns a single System transfer into a submit request', () => {
     const plan = solPlan()
 
     const request = verifyTransferPlan(plan, owner)
@@ -141,13 +144,13 @@ describe('verifyTransferPlan', () => {
     expect(getPlanLastValidBlockHeight(request)).toBe(300_000_150)
   })
 
-  it.skip('uses the given request source', () => {
+  it('uses the given request source', () => {
     const source = { type: 'agent', chatSession: 'chat-9' } as const
 
     expect(verifyTransferPlan(solPlan(), owner, source).source).toBe(source)
   })
 
-  it.skip('accepts a TransferChecked to the planned destination', () => {
+  it('accepts a TransferChecked to the planned destination', () => {
     const request = verifyTransferPlan(splPlan(), owner)
 
     expect(request.kind).toBe('solana.transaction')

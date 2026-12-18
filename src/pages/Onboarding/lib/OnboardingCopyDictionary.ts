@@ -27,4 +27,6 @@ export const OnboardingCopyDictionary = {
   passwordMismatch: 'Passwords do not match',
   createWallet: 'Create wallet',
   createFailed: 'Could not create the wallet. Try again.',
+  duplicateWallet: 'This wallet is already added on this device.',
+  backToWallets: 'Back to my wallets',
 } as const satisfies Record<string, string>

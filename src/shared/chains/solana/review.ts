@@ -102,7 +102,8 @@ const hasTransferHook = (data: Uint8Array) => {
 
 const readMints = async (
   connection: Connection,
-  mints: string[]
+  mints: string[],
+  newLp?: AccountChange
 ): Promise<Map<string, MintInfo> | null> => {
   if (mints.length === 0) {
     return new Map()
@@ -114,6 +115,26 @@ const readMints = async (
   const result = new Map<string, MintInfo>()
   for (const [index, mint] of mints.entries()) {
     const info = infos[index]
+    // The pinned Coffer factory can initialize and seed its LP mint in
+    // one transaction. Only that specific mint may lack on-chain data.
+    if (info === null && newLp?.address === mint && newLp.pre === null) {
+      const post = newLp.post
+      if (
+        !post ||
+        post.owner !== TOKEN_2022_PROGRAM_ID.toBase58() ||
+        post.data.length < TokenLayout.extensionsOffset ||
+        post.data[TokenLayout.accountTypeOffset] !==
+          TokenLayout.mintAccountType ||
+        post.data[TokenLayout.mintIsInitialized] !== 1 ||
+        post.data[TokenLayout.mintDecimals] !== 9
+      )
+        return null
+      result.set(mint, {
+        token: describeMint(mint, 9),
+        transferHook: hasTransferHook(post.data),
+      })
+      continue
+    }
     const owner = info?.owner.toBase58()
     if (
       !info ||
@@ -134,10 +155,23 @@ const readMints = async (
   return result
 }
 
-const hasUnknownProgram = (message: VersionedMessage) =>
+// Keep warnings for dApps. The additional programs are recognized only
+// on the locally composed, typed wallet path.
+const BUILDER_PROGRAMS = new Set([
+  'KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD',
+  'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
+])
+
+const hasUnknownProgram = (message: VersionedMessage, local: boolean) =>
   message.compiledInstructions.some((instruction) => {
     const programId = message.staticAccountKeys[instruction.programIdIndex]
-    return !programId || !KNOWN_PROGRAM_IDS.has(programId.toBase58())
+    return (
+      !programId ||
+      !(
+        KNOWN_PROGRAM_IDS.has(programId.toBase58()) ||
+        (local && BUILDER_PROGRAMS.has(programId.toBase58()))
+      )
+    )
   })
 
 const readFee = async (connection: Connection, message: VersionedMessage) => {
@@ -257,13 +291,15 @@ const isNewApproval = (change: TokenChange) => {
 export const reviewSolanaTransaction = async (
   base64: string,
   owner: string,
-  connection: Connection = getConnection()
+  connection: Connection = getConnection(),
+  local = false,
+  createdLpMint?: string
 ): Promise<SolanaTransactionReview> => {
   await assertMainnet(connection)
   const transaction = VersionedTransaction.deserialize(fromBase64(base64))
   const { message } = transaction
   const blockhash = message.recentBlockhash
-  const warnings: WarningCode[] = hasUnknownProgram(message)
+  const warnings: WarningCode[] = hasUnknownProgram(message, local)
     ? ['unknownProgram']
     : []
   const refuse = (reason: string): SolanaTransactionReview => ({
@@ -331,9 +367,13 @@ export const reviewSolanaTransaction = async (
       undeterminedReason: 'ownershipChange',
     }
   }
-  const mints = await readMints(connection, [
-    ...new Set(tokenChanges.map((change) => change.mint)),
-  ])
+  const mints = await readMints(
+    connection,
+    [...new Set(tokenChanges.map((change) => change.mint))],
+    local && createdLpMint
+      ? simulation.changes.find((change) => change.address === createdLpMint)
+      : undefined
+  )
   if (!mints) {
     return {
       ...base,

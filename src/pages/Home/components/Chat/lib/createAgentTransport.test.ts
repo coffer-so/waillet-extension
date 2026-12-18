@@ -129,6 +129,41 @@ describe('splitIntoChunks', () => {
 })
 
 describe('createAgentTransport', () => {
+  it('retries one short cooldown only in the same wallet', async () => {
+    vi.mocked(createChatMessage)
+      .mockRejectedValueOnce(new QuotaError(undefined, 2))
+      .mockResolvedValueOnce(reply())
+    const { turn, run } = setup({ reducedMotion: true })
+    turn.canRetry = () => true
+    expect(deltas(await run('Balance'))).toEqual([reply().answer])
+    expect(createChatMessage).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels retries across session changes and reports longer waits', async () => {
+    vi.mocked(createChatMessage)
+      .mockRejectedValueOnce(new QuotaError(undefined, 2))
+      .mockRejectedValueOnce(new QuotaError(undefined, 2100))
+    const { turn, run } = setup()
+    turn.canRetry = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+    expect(notices(await run('Balance'))).toEqual([
+      ChatErrorDictionary.conflict,
+    ])
+    expect(notices(await run('Balance'))).toEqual([
+      'Chat limit reached. Try again in 3s.',
+    ])
+    expect(createChatMessage).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not retry the same cooldown twice', async () => {
+    vi.mocked(createChatMessage).mockRejectedValue(new QuotaError(undefined, 2))
+    const { turn, run } = setup()
+    turn.canRetry = () => true
+    expect(notices(await run('Balance'))).toEqual([
+      'Chat limit reached. Try again in 1s.',
+    ])
+    expect(createChatMessage).toHaveBeenCalledTimes(2)
+  })
+
   it('streams the answer as ordered word chunks after the request', async () => {
     vi.mocked(createChatMessage).mockResolvedValue(reply())
     const { run } = setup()

@@ -2,7 +2,12 @@ import type { ChatReply } from '@/shared/types/agent'
 
 import type { SendChatParams } from './types'
 
-import { ChatConflictError, createChatMessage, createReset } from './index'
+import {
+  ChatConflictError,
+  createChatMessage,
+  createReset,
+  validateChatMessage,
+} from './index'
 
 export type ChatSessionDeps = {
   ensureSession: () => Promise<string>
@@ -14,8 +19,9 @@ export const sendChatMessage = async (
   params: SendChatParams
 ): Promise<ChatReply> => {
   const { ensureSession, setSession } = deps
-  const { message, chain, account, evmAddress, signal } = params
+  const { chain, account, evmAddress, signal } = params
   signal?.throwIfAborted()
+  const message = validateChatMessage(params.message)
   const session = await ensureSession()
   signal?.throwIfAborted()
   try {

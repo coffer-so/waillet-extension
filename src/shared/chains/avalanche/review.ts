@@ -1,7 +1,13 @@
-import { hexToBigInt, isAddress, isAddressEqual, isHex } from 'viem'
+import {
+  decodeFunctionResult,
+  hexToBigInt,
+  isAddress,
+  isAddressEqual,
+  isHex,
+} from 'viem'
 import type { Hex } from 'viem'
 
-import { AvalancheAddresses } from '@/shared/constants/tokens'
+import { AvalancheAddresses, TokenDictionary } from '@/shared/constants/tokens'
 import type { EvmAddress, TokenRef } from '@/shared/types/chain'
 import type {
   Effect,
@@ -25,6 +31,7 @@ import { findPinnedToken, resolveToken } from './tokenMetadata'
 import { parseEvmTypedData } from './typedData'
 import type { EvmTypedData } from './typedData'
 import type { DecodedCall, PoolCall, SwapCall, TokenCall } from './types'
+import { checkedLocalMint, POSITION_MANAGER_ABI } from './uniswapLiquidity'
 
 type Assessment = {
   effects: Effect[]
@@ -264,9 +271,45 @@ const reviewTransaction = async (
     throw new Error('Invalid quantity')
   const value = transaction.value ? hexToBigInt(transaction.value as Hex) : 0n
   const call = { account: owner, to, data, value }
+  const mint = checkedLocalMint(request, owner)
+  if (typeof mint === 'string') return refusePlan(request, mint)
+  const deposit: Assessment | undefined = mint && {
+    effects: [
+      {
+        type: 'balance',
+        token: TokenDictionary.avalanche.WAVAX,
+        delta: -mint.amount0Desired,
+      },
+      {
+        type: 'balance',
+        token: TokenDictionary.avalanche.USDC,
+        delta: -mint.amount1Desired,
+      },
+    ],
+    warnings: [],
+    counterparty: to,
+    undeterminedReason: null,
+  }
   const [assessment, callable, balance, nonce, fees] = await Promise.all([
-    assessTransaction(transaction, value, owner),
-    succeeds(() => client.call(call)),
+    deposit ?? assessTransaction(transaction, value, owner),
+    succeeds(async () => {
+      const result = await client.call(call)
+      if (!mint) return
+      if (!result.data) throw new Error('Empty mint result')
+      const [, liquidity, a, b] = decodeFunctionResult({
+        abi: POSITION_MANAGER_ABI,
+        functionName: 'mint',
+        data: result.data,
+      })
+      if (
+        liquidity === 0n ||
+        a < mint.amount0Min ||
+        a > mint.amount0Desired ||
+        b < mint.amount1Min ||
+        b > mint.amount1Desired
+      )
+        throw new Error('Mint outside deposit limits')
+    }),
     client.getBalance({ address: owner }),
     client.getTransactionCount({ address: owner, blockTag: 'pending' }),
     client.estimateFeesPerGas(),
@@ -290,6 +333,8 @@ const reviewTransaction = async (
     }
   const fee = gas * fees.maxFeePerGas
   if (balance < value + fee) warnings.push('insufficientGas')
+  if (mint && checkedLocalMint(request, owner) !== mint)
+    return refusePlan(request, 'planQuoteExpired')
   reviewStamps.set(request, {
     kind: 'transaction',
     owner,
@@ -377,6 +422,12 @@ export const reviewEvmRequest = async (
 ): Promise<Review> => {
   reviewStamps.delete(request)
   if (!isAddress(owner)) throw new Error('Invalid owner')
+  const mint = checkedLocalMint(request, owner)
+  if (typeof mint === 'string') return refusePlan(request, mint)
+  if (mint && request.kind === 'evm.transaction') {
+    Object.freeze(request.transaction)
+    Object.freeze(request)
+  }
   if (request.kind === 'evm.transaction') {
     const client = getAvalancheClient()
     await assertAvalancheMainnet(client)

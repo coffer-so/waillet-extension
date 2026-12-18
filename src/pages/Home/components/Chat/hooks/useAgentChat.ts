@@ -8,18 +8,21 @@ import {
 } from 'react'
 
 import { useChat } from '@ai-sdk/react'
+import { useQueryClient } from '@tanstack/react-query'
 import { generateId } from 'ai'
 
 import { useAgent } from '@/providers/AgentProvider'
 import { useModal } from '@/providers/ModalProvider'
 import { useNetwork } from '@/providers/NetworkProvider'
 import { useSession } from '@/providers/SessionProvider'
+import { validateChatMessage } from '@/shared/api/queries/chat'
 import { sendChatMessage } from '@/shared/api/queries/chat/sendChatMessage'
 import { getChainAdapter } from '@/shared/chains'
+import { attachLocalReview } from '@/shared/chains/localReview'
 import { LockedError } from '@/shared/lib/errors'
 import { isSameAccount } from '@/shared/lib/walletUi'
 import type { ChatReply } from '@/shared/types/agent'
-import type { WalletAddresses } from '@/shared/types/chain'
+import type { BalancesResult, WalletAddresses } from '@/shared/types/chain'
 import type { RequestSource } from '@/shared/types/review'
 
 import { SendModal } from '../../SendModal'
@@ -27,7 +30,11 @@ import type { AgentMessage } from '../components/MessagePart'
 import { ChatCopyDictionary } from '../constants'
 import type { BuilderStatus, CardStatus, ChatDraft } from '../constants'
 import type { ChatActions } from '../context'
-import { replyParts } from '../lib/blockParts'
+import {
+  intentSummary,
+  replyParts,
+  resolveBuilderIntent,
+} from '../lib/blockParts'
 import type { BuilderRecord, TransactionRecord } from '../lib/blockParts'
 import {
   chatErrorCopy,
@@ -38,7 +45,7 @@ import { latestTurns } from '../lib/latestTurns'
 
 import { useProposals } from './useProposals'
 
-type Tracked<Record> = Record & { startedAt: number }
+type Tracked<Record> = Record & { startedAt: number; turnId?: string }
 
 const HISTORY_PREFIX = 'history-'
 
@@ -88,6 +95,7 @@ const turnAccount = (
 ) => addresses?.[chain] ?? ''
 
 export const useAgentChat = () => {
+  const queryClient = useQueryClient()
   const { ensureLogin, ensureSession, setSession, history, session } =
     useAgent()
   const { status: sessionStatus, addresses } = useSession()
@@ -97,6 +105,7 @@ export const useAgentChat = () => {
   const [draft, setDraft] = useState<ChatDraft | null>(null)
   const transactionsRef = useRef(new Map<string, Tracked<TransactionRecord>>())
   const buildersRef = useRef(new Map<string, Tracked<BuilderRecord>>())
+  const building = useRef<BuilderRecord | null>(null)
   const contextRef = useRef({ activeChain, addresses, session })
 
   const pendingRef = useRef<{ previous: AgentMessage[] } | null>(null)
@@ -167,6 +176,7 @@ export const useAgentChat = () => {
       setCardStatus(cardId, 'cancelled')
     transactionsRef.current.clear()
     buildersRef.current.clear()
+    building.current = null
   }, [discard, setCardStatus])
 
   useEffect(() => {
@@ -239,6 +249,8 @@ export const useAgentChat = () => {
     const chain = activeChain
     const account = turnAccount(addresses, chain)
     const startedAt = proposals.begin()
+    const turnId = generateId()
+    const session = contextRef.current.session
     const isCurrent = (reply: ChatReply) => {
       const current = contextRef.current
       return (
@@ -251,12 +263,29 @@ export const useAgentChat = () => {
     return {
       chain,
       account,
+      canRetry: () =>
+        startedAt === proposals.begin() &&
+        contextRef.current.activeChain === chain &&
+        contextRef.current.session === session &&
+        isSameAccount(
+          chain,
+          turnAccount(contextRef.current.addresses, chain),
+          account
+        ),
       evmAddress: chain === 'avalanche' ? addresses?.avalanche : undefined,
       isCurrent,
       extras: (reply) => {
         const current = contextRef.current.addresses
         if (!current) return []
         const built = replyParts({
+          balances:
+            chain === 'solana'
+              ? (queryClient.getQueryData<BalancesResult>([
+                  'balances',
+                  chain,
+                  current.solana,
+                ]) ?? null)
+              : null,
           reply,
           message,
           addresses: current,
@@ -266,7 +295,11 @@ export const useAgentChat = () => {
         for (const record of built.transactions)
           transactionsRef.current.set(record.cardId, { ...record, startedAt })
         for (const record of built.builders)
-          buildersRef.current.set(record.cardId, { ...record, startedAt })
+          buildersRef.current.set(record.cardId, {
+            ...record,
+            startedAt,
+            turnId,
+          })
         return built.parts
       },
     }
@@ -279,6 +312,12 @@ export const useAgentChat = () => {
       chat.status === 'streaming'
     )
       return false
+    try {
+      validateChatMessage(text)
+    } catch (error) {
+      fail(error)
+      return false
+    }
     const pending = { previous: chat.messages }
     pendingRef.current = pending
     const metadata = startTurn(text)
@@ -319,7 +358,13 @@ export const useAgentChat = () => {
 
   const reviewTransaction = (cardId: string) => {
     const record = transactionsRef.current.get(cardId)
-    if (!record || record.startedAt !== proposals.begin()) return
+    if (
+      !record ||
+      building.current ||
+      proposals.busy() ||
+      record.startedAt !== proposals.begin()
+    )
+      return
     const settle = (status: CardStatus) => {
       if (status === 'cancelled' && transactionsRef.current.has(cardId)) {
         setCardStatus(cardId, 'ready')
@@ -340,10 +385,17 @@ export const useAgentChat = () => {
     })
   }
 
-  const openBuilder = (cardId: string) => {
+  const openBuilder = (cardId: string, amount?: string) => {
     const record = buildersRef.current.get(cardId)
     const current = contextRef.current.addresses
-    if (!record || !current || record.startedAt !== proposals.begin()) return
+    if (
+      !record ||
+      !current ||
+      building.current ||
+      proposals.busy() ||
+      record.startedAt !== proposals.begin()
+    )
+      return
     if (record.intent === null) {
       openModal(SendModal, {
         chain: record.chain,
@@ -356,22 +408,73 @@ export const useAgentChat = () => {
       type: 'agent',
       chatSession: contextRef.current.session ?? '',
     }
+    const intent = resolveBuilderIntent(record, amount)
+    if (!intent) return
+    const expiresAtMs = Date.now() + 60_000
+    building.current = record
+    setCardStatus(cardId, 'building')
     getChainAdapter(record.chain)
-      .buildAction(record.intent, current[record.chain])
+      .buildAction(intent, current[record.chain])
       .then((requests) => {
-        proposals.enqueue(
-          requests.map((request) => ({ ...request, source })),
-          record.startedAt,
-          {
-            onStatus: (status) => {
-              if (status === 'signed' || status === 'failed')
-                setCardStatus(cardId, status)
-            },
-          }
+        if (
+          building.current !== record ||
+          record.startedAt !== proposals.begin() ||
+          buildersRef.current.get(cardId) !== record
         )
+          return
+        if (!requests.length) throw new Error('No transaction prepared.')
+        for (const [index, request] of requests.entries()) {
+          request.source = source
+          attachLocalReview(
+            request,
+            intent,
+            intentSummary(intent),
+            index + 1,
+            requests.length
+          )
+          if (request.kind === 'evm.transaction')
+            Object.freeze(request.transaction)
+          Object.freeze(request)
+        }
+        proposals.enqueue(requests, record.startedAt, {
+          expiresAtMs,
+          onStatus: (status) => {
+            if (building.current !== record) return
+            building.current = null
+            buildersRef.current.delete(cardId)
+            // Alternative venues from a single turn represent one trade.
+            // Even an unknown confirmation can mean a transaction landed.
+            if (status === 'signed' && intent.op === 'swap' && record.turnId) {
+              for (const [id, other] of buildersRef.current) {
+                if (
+                  other.turnId === record.turnId &&
+                  other.intent?.op === 'swap'
+                ) {
+                  buildersRef.current.delete(id)
+                  setCardStatus(id, 'cancelled')
+                }
+              }
+            }
+            setCardStatus(
+              cardId,
+              status === 'signed' ||
+                status === 'partial' ||
+                status === 'failed' ||
+                status === 'rejected'
+                ? status
+                : 'cancelled'
+            )
+          },
+        })
       })
       .catch((error: unknown) => {
-        if (record.startedAt !== proposals.begin()) return
+        if (
+          record.startedAt !== proposals.begin() ||
+          building.current !== record
+        )
+          return
+        building.current = null
+        setCardStatus(cardId, 'available')
         const detail =
           error instanceof Error && error.message ? ` ${error.message}` : ''
         notify(`${ChatCopyDictionary.buildFailed}${detail}`)

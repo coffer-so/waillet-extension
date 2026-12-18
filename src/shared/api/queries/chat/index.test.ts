@@ -1,3 +1,6 @@
+import { WALLET_UI_VERSION } from '@/shared/lib/walletUi'
+import avalanche from '@/shared/lib/walletUi/fixtures/avalanche-portfolio.json'
+import reply from '@/shared/lib/walletUi/fixtures/builder.json'
 import { TEST_ADDRESSES } from '@/test-utils/fakes'
 
 import { AgentApiError } from '../../instances/agent'
@@ -13,27 +16,20 @@ import {
   QuotaError,
 } from './index'
 
-const reply = {
-  session: 'session-1',
-  answer: 'ok',
-  plan: null,
-  action: null,
-}
-
 describe('createChatMessage', () => {
   let restore = () => {}
 
   afterEach(() => restore())
 
-  it.skip('sends session, message and chain for Solana without evm_address', async () => {
+  it('sends session, message and chain for Solana without evm_address', async () => {
     const mock = mockAgentAdapter(() => ({ status: 200, data: reply }))
     restore = mock.restore
 
     const result = await createChatMessage({
-      session: 'session-1',
+      session: reply.session,
       message: '  hello  ',
       chain: 'solana',
-      account: 'acc',
+      account: reply.ui.account,
       evm_address: TEST_ADDRESSES.avalanche,
     })
 
@@ -41,29 +37,35 @@ describe('createChatMessage', () => {
     expect(mock.calls[0]?.method).toBe('post')
     expect(mock.calls[0]?.url).toBe(ApiRoutes.chat)
     expect(mock.calls[0]?.body).toEqual({
-      session: 'session-1',
+      session: reply.session,
       message: 'hello',
       chain: 'solana',
+      uiVersion: WALLET_UI_VERSION,
     })
   })
 
-  it.skip('adds evm_address for Avalanche', async () => {
-    const mock = mockAgentAdapter(() => ({ status: 200, data: reply }))
+  it('adds evm_address for Avalanche', async () => {
+    const data = {
+      ...avalanche,
+      ui: { ...avalanche.ui, account: TEST_ADDRESSES.avalanche },
+    }
+    const mock = mockAgentAdapter(() => ({ status: 200, data }))
     restore = mock.restore
 
     await createChatMessage({
-      session: 'session-1',
+      session: data.session,
       message: 'supply 1 USDC',
       chain: 'avalanche',
-      account: 'acc',
+      account: TEST_ADDRESSES.avalanche,
       evm_address: TEST_ADDRESSES.avalanche,
     })
 
     expect(mock.calls[0]?.body).toEqual({
-      session: 'session-1',
+      session: data.session,
       message: 'supply 1 USDC',
       chain: 'avalanche',
       evm_address: TEST_ADDRESSES.avalanche,
+      uiVersion: WALLET_UI_VERSION,
     })
   })
 
@@ -124,15 +126,15 @@ describe('createChatMessage', () => {
     expect(mock.calls).toHaveLength(0)
   })
 
-  it.skip('accepts a message of exactly 1 024 units', async () => {
+  it('accepts a non-secret message of exactly 1 024 units', async () => {
     const mock = mockAgentAdapter(() => ({ status: 200, data: reply }))
     restore = mock.restore
 
     await createChatMessage({
-      session: 's',
-      message: 'a'.repeat(1024),
+      session: reply.session,
+      message: 'USDC'.padEnd(1024, '.'),
       chain: 'solana',
-      account: 'acc',
+      account: reply.ui.account,
     })
 
     expect(mock.calls).toHaveLength(1)

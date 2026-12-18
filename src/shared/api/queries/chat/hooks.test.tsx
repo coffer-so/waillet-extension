@@ -5,6 +5,8 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 
 import { AgentContext } from '@/providers/AgentProvider'
 import type { AgentContextValue } from '@/providers/AgentProvider'
+import { WALLET_UI_VERSION } from '@/shared/lib/walletUi'
+import avalanche from '@/shared/lib/walletUi/fixtures/avalanche-portfolio.json'
 import { TEST_ADDRESSES } from '@/test-utils/fakes'
 
 import { mockAgentAdapter } from '../../instances/mockAgentAdapter'
@@ -12,7 +14,7 @@ import { ApiRoutes } from '../../routes'
 
 import { useChatMutation, useResetChatMutation } from './hooks'
 
-import { ChatConflictError } from './index'
+import { ChatConflictError, SensitiveMessageError } from './index'
 
 const createAgent = (): AgentContextValue => ({
   ensureLogin: vi.fn(async () => 'token'),
@@ -24,10 +26,12 @@ const createAgent = (): AgentContextValue => ({
   logout: vi.fn(),
 })
 
-const createWrapper = (agent: AgentContextValue) => {
-  const client = new QueryClient({
+const createWrapper = (
+  agent: AgentContextValue,
+  client = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   })
+) => {
   const Wrapper = (props: { children: ReactNode }) => {
     const { children } = props
     return (
@@ -43,6 +47,23 @@ describe('useChatMutation', () => {
   let restore = () => {}
 
   afterEach(() => restore())
+
+  it('rejects sensitive input before mutation caching or login', async () => {
+    const client = new QueryClient()
+    const agent = createAgent()
+    const { result } = renderHook(() => useChatMutation(), {
+      wrapper: createWrapper(agent, client),
+    })
+    await expect(
+      result.current.send({
+        message: 'abandon '.repeat(6),
+        chain: 'avalanche',
+        account: TEST_ADDRESSES.avalanche,
+      })
+    ).rejects.toBeInstanceOf(SensitiveMessageError)
+    expect(client.getMutationCache().getAll()).toHaveLength(0)
+    expect(agent.ensureSession).not.toHaveBeenCalled()
+  })
 
   it('resets the chat and stores the new session on 409', async () => {
     const mock = mockAgentAdapter((call) =>
@@ -72,13 +93,19 @@ describe('useChatMutation', () => {
     await waitFor(() => expect(result.current.error).toBe(error))
   })
 
-  it.skip('sends with the current session and the EVM address on Avalanche', async () => {
+  it('sends with the current session and the EVM address on Avalanche', async () => {
     const mock = mockAgentAdapter(() => ({
       status: 200,
-      data: { session: 'session-1', answer: 'ok', plan: null, action: null },
+      data: {
+        ...avalanche,
+        ui: { ...avalanche.ui, account: TEST_ADDRESSES.avalanche },
+      },
     }))
     restore = mock.restore
-    const agent = createAgent()
+    const agent = {
+      ...createAgent(),
+      ensureSession: vi.fn(async () => avalanche.session),
+    }
     const { result } = renderHook(() => useChatMutation(), {
       wrapper: createWrapper(agent),
     })
@@ -87,20 +114,23 @@ describe('useChatMutation', () => {
       result.current.send({
         message: 'supply 1 USDC',
         chain: 'avalanche',
-        account: 'acc',
+        account: TEST_ADDRESSES.avalanche,
         evmAddress: TEST_ADDRESSES.avalanche,
       })
     )
 
     expect(agent.ensureSession).toHaveBeenCalled()
     expect(mock.calls[0]?.body).toEqual({
-      session: 'session-1',
+      session: avalanche.session,
       message: 'supply 1 USDC',
       chain: 'avalanche',
       evm_address: TEST_ADDRESSES.avalanche,
+      uiVersion: WALLET_UI_VERSION,
     })
     expect(agent.setSession).not.toHaveBeenCalled()
-    await waitFor(() => expect(result.current.data?.answer).toBe('ok'))
+    await waitFor(() =>
+      expect(result.current.data?.answer).toBe(avalanche.answer)
+    )
   })
 })
 

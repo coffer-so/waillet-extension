@@ -295,6 +295,80 @@ describe('reviewSolanaTransaction', () => {
     expect(review.warnings).toEqual(['transferHook'])
   })
 
+  it('recognizes a newly issued Token-2022 LP only for its local Coffer create request', async () => {
+    const lpMint = fixtureAddress(52)
+    const lpAccount = fixtureAddress(53)
+    const tx = encodeTransaction(
+      buildTransaction(owner, [
+        new TransactionInstruction({
+          programId: COFFER_POOL_PROGRAM_ID,
+          keys: [lpMint, lpAccount].map((address) => ({
+            pubkey: new PublicKey(address),
+            isSigner: false,
+            isWritable: true,
+          })),
+          data: Buffer.from([1]),
+        }),
+      ])
+    )
+    const simulate = (mintData: Uint8Array, program = TOKEN_2022_PROGRAM_ID) =>
+      setup(
+        { [owner]: wallet(1_000_000_000) },
+        {
+          [owner]: wallet(1_000_000_000 - FEE),
+          [lpMint]: accountInfo(2_000_000, mintData, program),
+          [lpAccount]: accountInfo(
+            2_000_000,
+            encodeTokenAccount({ mint: lpMint, owner, amount: 1_000_000_000n }),
+            TOKEN_2022_PROGRAM_ID
+          ),
+        }
+      ).connection
+    const mint = encodeMint(9, new Uint8Array(4))
+    const connection = simulate(mint)
+    const review = await reviewSolanaTransaction(
+      tx,
+      owner,
+      connection,
+      true,
+      lpMint
+    )
+    expect(review.status).toBe('ok')
+    expect(review.warnings).toEqual([])
+    expect(review.effects).toMatchObject([
+      {
+        type: 'balance',
+        token: { id: lpMint, decimals: 9 },
+        delta: 1_000_000_000n,
+      },
+    ])
+    const blocked = {
+      status: 'undetermined',
+      undeterminedReason: 'mintUnavailable',
+    }
+    for (const [local, expected] of [
+      [false, lpMint],
+      [true, undefined],
+      [true, fixtureAddress(54)],
+    ] as const) {
+      await expect(
+        reviewSolanaTransaction(tx, owner, connection, local, expected)
+      ).resolves.toMatchObject(blocked)
+    }
+    const uninitialized = mint.slice()
+    uninitialized[TokenLayout.mintIsInitialized] = 0
+    for (const invalid of [
+      simulate(mint, TOKEN_PROGRAM_ID),
+      simulate(encodeMint(6, new Uint8Array(4))),
+      simulate(uninitialized),
+      simulate(new Uint8Array(0)),
+    ]) {
+      await expect(
+        reviewSolanaTransaction(tx, owner, invalid, true, lpMint)
+      ).resolves.toMatchObject(blocked)
+    }
+  })
+
   it('returns wouldFail when the simulation errors', async () => {
     const { connection } = setup(
       { [owner]: wallet(1_000) },

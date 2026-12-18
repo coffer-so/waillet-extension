@@ -8,6 +8,7 @@ import { IconActionButton } from '@/shared/ui/IconActionButton'
 import { Switch } from '@/shared/ui/Switch'
 
 import { ConnectedSites } from './components/ConnectedSites'
+import { RemoveWallet } from './components/RemoveWallet'
 import { ResetWallet } from './components/ResetWallet'
 import { SettingsSection } from './components/SettingsSection'
 import s from './Settings.module.scss'
@@ -47,6 +48,7 @@ export const Settings = () => {
           </div>
         </SettingsSection>
         <ConnectedSites />
+        <RemoveWallet />
         <ResetWallet />
       </main>
     </div>

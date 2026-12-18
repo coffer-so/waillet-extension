@@ -5,15 +5,21 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
 import { session } from '@/shared/lib/session/client'
+import { withKeys } from '@/shared/lib/session/withKeys'
 import { WrongPasswordError } from '@/shared/lib/vault/crypto'
 import type * as CryptoModule from '@/shared/lib/vault/crypto'
 import type { LockedVault } from '@/shared/lib/vault/crypto'
+import { switchProfile, VAULT_LOCK } from '@/shared/lib/vault/profiles'
 import type { FakeSession } from '@/test-utils/fakes'
-import { TEST_ADDRESSES } from '@/test-utils/fakes'
+import {
+  createFakeKeys,
+  TEST_ADDRESSES,
+  TEST_MNEMONIC,
+} from '@/test-utils/fakes'
 
 import { SessionProvider } from './SessionProvider'
-import { useSession } from './useSession'
-import type { SessionContextValue } from './useSession'
+import { useSession, useWalletProfiles } from './useSession'
+import type { SessionContextValue, WalletProfilesValue } from './useSession'
 
 vi.mock('@/shared/lib/session/client', async () => {
   const { createFakeSession } = await import('@/test-utils/fakes')
@@ -64,11 +70,14 @@ const storedVault: LockedVault = {
 }
 
 const holder: { current: SessionContextValue | null } = { current: null }
+const wallets: { current: WalletProfilesValue | null } = { current: null }
 
 const Probe = () => {
   const value = useSession()
+  const profiles = useWalletProfiles()
   useEffect(() => {
     holder.current = value
+    wallets.current = profiles
   })
   return <p data-testid="status">{value.status}</p>
 }
@@ -151,7 +160,7 @@ describe('SessionProvider', () => {
   it('createWallet() writes the vault and unlocks', async () => {
     renderSession()
     await screen.findByText('noWallet')
-    await act(() => api().createWallet('phrase', 'correct-password'))
+    await act(() => api().createWallet(TEST_MNEMONIC, 'correct-password'))
     const stored = await fakeBrowser.storage.local.get(StorageKeys.vault)
     expect(stored[StorageKeys.vault]).toEqual(storedVault)
     expect(screen.getByTestId('status')).toHaveTextContent('unlocked')
@@ -221,5 +230,135 @@ describe('SessionProvider', () => {
   it('throws outside the provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     expect(() => render(<Probe />)).toThrow()
+  })
+
+  describe('multiple wallets', () => {
+    const second: LockedVault = {
+      ...storedVault,
+      salt: 'c2Vjb25k',
+      ciphertext: 'b3RoZXI=',
+    }
+    const B = { solana: 'B-solana', avalanche: '0xb0' }
+
+    const twoWallets = async () => {
+      await fakeBrowser.storage.local.set({
+        [StorageKeys.vault]: storedVault,
+        [StorageKeys.addresses]: TEST_ADDRESSES,
+        [StorageKeys.walletProfiles]: [{ vault: second, addresses: B }],
+      })
+      fakeSession.key = [1, 2, 3]
+      renderSession()
+      await screen.findByText('unlocked')
+    }
+
+    it('parks the right public addresses when another window switches during unlock', async () => {
+      await fakeBrowser.storage.local.set({
+        [StorageKeys.vault]: storedVault,
+        [StorageKeys.walletProfiles]: [{ vault: second, addresses: B }],
+      })
+      renderSession()
+      await screen.findByText('locked')
+      let queue: Promise<unknown> = Promise.resolve()
+      let held = false
+      const request = vi
+        .spyOn(navigator.locks, 'request')
+        .mockImplementation(
+          (name, run: LockOptions | LockGrantedCallback<unknown>) => {
+            expect(name).toBe(VAULT_LOCK)
+            if (typeof run !== 'function')
+              throw new Error('Expected lock callback')
+            const next = queue.then(async () => {
+              held = true
+              try {
+                return await run({ name, mode: 'exclusive' })
+              } finally {
+                held = false
+              }
+            })
+            queue = next
+            return next
+          }
+        )
+      try {
+        let switched: Promise<void> | undefined
+        vi.mocked(withKeys).mockImplementationOnce(async (read) => {
+          expect(held).toBe(true)
+          switched = switchProfile(second.salt)
+          return read(createFakeKeys())
+        })
+        await act(async () => {
+          await api().unlock('correct-password')
+          await switched
+        })
+        expect(request).toHaveBeenCalledTimes(2)
+        const stored = await fakeBrowser.storage.local.get(null)
+        expect(stored[StorageKeys.vault]).toEqual(second)
+        expect(stored[StorageKeys.addresses]).toEqual(B)
+        expect(stored[StorageKeys.walletProfiles]).toEqual([
+          { vault: storedVault, addresses: TEST_ADDRESSES },
+        ])
+      } finally {
+        request.mockRestore()
+      }
+    })
+
+    it('lists wallets and switching relocks with the target addresses', async () => {
+      await twoWallets()
+      expect(wallets.current?.profiles.map((p) => [p.id, p.active])).toEqual([
+        [storedVault.salt, true],
+        [second.salt, false],
+      ])
+      const clear = vi.spyOn(fakeSession, 'clear')
+      await act(() => wallets.current!.switchWallet(second.salt))
+      expect(clear).toHaveBeenCalled()
+      expect(fakeSession.key).toBeNull()
+      expect(screen.getByTestId('status')).toHaveTextContent('locked')
+      expect(api().addresses).toEqual(B)
+      const stored = await fakeBrowser.storage.local.get(null)
+      expect(stored[StorageKeys.vault]).toEqual(second)
+      expect(stored[StorageKeys.walletProfiles]).toEqual([
+        { vault: storedVault, addresses: TEST_ADDRESSES },
+      ])
+    })
+
+    it('add parks the active wallet; cancel restores it locked', async () => {
+      await twoWallets()
+      await act(() => wallets.current!.addWallet())
+      expect(screen.getByTestId('status')).toHaveTextContent('noWallet')
+      expect(wallets.current?.profiles).toHaveLength(2)
+      await act(() => wallets.current!.cancelAddWallet())
+      expect(screen.getByTestId('status')).toHaveTextContent('locked')
+      const stored = await fakeBrowser.storage.local.get(StorageKeys.vault)
+      expect(stored[StorageKeys.vault]).toEqual(storedVault)
+    })
+
+    it('rejects importing a wallet that is already parked', async () => {
+      await twoWallets()
+      await fakeBrowser.storage.local.set({
+        [StorageKeys.walletProfiles]: [
+          { vault: second, addresses: TEST_ADDRESSES },
+        ],
+      })
+      await act(() => wallets.current!.addWallet())
+      await expect(
+        api().createWallet(TEST_MNEMONIC, 'correct-password')
+      ).rejects.toThrow('already added')
+    })
+
+    it('removing the last wallet erases everything', async () => {
+      await fakeBrowser.storage.local.set({
+        [StorageKeys.vault]: storedVault,
+        [StorageKeys.addresses]: TEST_ADDRESSES,
+      })
+      fakeSession.key = [1, 2, 3]
+      renderSession()
+      await screen.findByText('unlocked')
+      await act(() => wallets.current!.removeWallet(storedVault.salt))
+      expect(screen.getByTestId('status')).toHaveTextContent('noWallet')
+      // Only the public revocation marker remains.
+      expect(Object.keys(await fakeBrowser.storage.local.get(null))).toEqual([
+        StorageKeys.lockEpoch,
+      ])
+    })
   })
 })

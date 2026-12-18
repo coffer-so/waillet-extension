@@ -72,6 +72,29 @@ export type ExecuteResult =
 export type Confirmation = 'confirmed' | 'failed' | 'unknown'
 export type ActionIntent =
   | {
+      family: 'kamino'
+      op: 'supply' | 'borrow' | 'repay' | 'withdraw'
+      amount: string
+      asset: 'SOL' | 'USDC'
+    }
+  | {
+      family: 'jupiter'
+      op: 'swap'
+      tokenIn: string
+      tokenOut: string
+      amount: string
+      slippageBps: number
+    }
+  | {
+      family: 'coffer'
+      op: 'add' | 'remove'
+      amount: string
+      asset: string
+      pool: string
+    }
+  | { family: 'coffer'; op: 'create'; sol: string; usdc: string }
+  | { family: 'avalanche'; op: 'lp'; wavax: string; usdc: string }
+  | {
       family: 'coffer'
       op: 'swap'
       amount: string

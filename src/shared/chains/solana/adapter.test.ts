@@ -1,5 +1,10 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { PublicKey, SystemProgram, VersionedTransaction } from '@solana/web3.js'
+import {
+  PublicKey,
+  SystemProgram,
+  TransactionMessage,
+  VersionedTransaction,
+} from '@solana/web3.js'
 import bs58 from 'bs58'
 
 import { LockedError, StaleReviewError } from '@/shared/lib/errors'
@@ -16,6 +21,7 @@ import {
   buildTransaction,
   createMockConnection,
   encodeTransaction,
+  FIXED_BLOCKHASH,
   fixtureAddress,
   simulatedAccount,
 } from './testFixtures'
@@ -278,13 +284,44 @@ describe('solanaAdapter.execute', () => {
     expect(mock.sendRawTransaction).not.toHaveBeenCalled()
   })
 
-  it.skip('refuses an agent plan past its lastValidBlockHeight', async () => {
-    const mock = install({ getBlockHeight: vi.fn().mockResolvedValue(501) })
+  it('refuses an agent plan past its lastValidBlockHeight', async () => {
+    const destination = new PublicKey(
+      ed25519.getPublicKey(new Uint8Array(32).fill(21))
+    )
+    const mock = install({
+      getBlockHeight: vi.fn().mockResolvedValue(501),
+      getMultipleAccountsInfo: vi.fn(async (keys: PublicKey[]) =>
+        keys.map((key) =>
+          key.toBase58() === owner
+            ? wallet(10 ** 9)
+            : key.equals(destination)
+              ? wallet(1_000_000)
+              : null
+        )
+      ),
+      simulateTransaction: vi.fn(
+        async (
+          _tx: unknown,
+          config: { accounts: { addresses: string[] } }
+        ) => ({
+          context: { slot: 1 },
+          value: {
+            err: null,
+            logs: [],
+            accounts: config.accounts.addresses.map((address) =>
+              simulatedAccount(
+                wallet(address === owner ? 10 ** 9 - 6_000 : 1_001_000)
+              )
+            ),
+          },
+        })
+      ),
+    })
     const plan = {
-      id: 'plan-1',
+      id: '7df217dc-d131-4f34-8148-6abc3ae50000',
       network: 'mainnet',
       sender: owner,
-      recipient,
+      recipient: destination.toBase58(),
       amount: '1000',
       decimals: 9,
       mint: null,
@@ -295,27 +332,41 @@ describe('solanaAdapter.execute', () => {
       createDestination: false,
       rent: '0',
       message: toBase64(
-        VersionedTransaction.deserialize(
-          fromBase64(transfer())
-        ).message.serialize()
+        new TransactionMessage({
+          payerKey: new PublicKey(owner),
+          recentBlockhash: FIXED_BLOCKHASH,
+          instructions: [
+            SystemProgram.transfer({
+              fromPubkey: new PublicKey(owner),
+              toPubkey: destination,
+              lamports: 1_000,
+            }),
+          ],
+        })
+          .compileToLegacyMessage()
+          .serialize()
       ),
       lastValidBlockHeight: 500,
     } as const
     const expired = verifyTransferPlan(plan, owner)
-    await solanaAdapter.review(expired, owner)
+    expect((await solanaAdapter.review(expired, owner)).status).toBe('ok')
 
     await expect(
       solanaAdapter.execute(expired, createFakeKeys())
     ).rejects.toBeInstanceOf(StaleReviewError)
+    expect(mock.getBlockHeight).toHaveBeenCalledWith('confirmed')
+    expect(signer.transaction).not.toHaveBeenCalled()
     expect(mock.sendRawTransaction).not.toHaveBeenCalled()
 
     mock.getBlockHeight?.mockResolvedValue(500)
     const fresh = verifyTransferPlan(plan, owner)
-    await solanaAdapter.review(fresh, owner)
+    expect((await solanaAdapter.review(fresh, owner)).status).toBe('ok')
 
     await expect(
       solanaAdapter.execute(fresh, createFakeKeys())
     ).resolves.toEqual(expect.objectContaining({ kind: 'solana.submitted' }))
+    expect(signer.transaction).toHaveBeenCalledTimes(1)
+    expect(mock.sendRawTransaction).toHaveBeenCalledTimes(1)
   })
 
   it('never signs the same review twice', async () => {

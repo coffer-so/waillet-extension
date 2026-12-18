@@ -8,7 +8,14 @@ import { stripRpcOrigin } from './lib/rpcOrigin'
 
 export default defineBackground(() => {
   void browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
-  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+  // Some Chromium derivatives expose extensions without a side panel.
+  if (browser.sidePanel?.setPanelBehavior) {
+    void browser.sidePanel
+      .setPanelBehavior({ openPanelOnActionClick: true })
+      .catch(() => browser.action.setPopup({ popup: 'sidepanel.html' }))
+  } else {
+    void browser.action.setPopup({ popup: 'sidepanel.html' })
+  }
   void stripRpcOrigin().catch(() => undefined)
 
   const router = createRouter()

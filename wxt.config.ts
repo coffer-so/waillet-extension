@@ -26,6 +26,7 @@ export default defineConfig({
       toHostPattern(agentApiUrl),
       'https://api.avax.network/*',
       'https://api.coffer.so/*',
+      'https://api.jup.ag/*',
       'https://api.mainnet-beta.solana.com/*',
     ],
     content_security_policy: {

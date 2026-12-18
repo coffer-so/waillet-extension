@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 
 import { useSession } from '@/providers/SessionProvider'
+import { localReview } from '@/shared/chains/localReview'
 import { LockedError, StaleReviewError } from '@/shared/lib/errors'
 import type { SignRequest } from '@/shared/types/review'
 import { Button } from '@/shared/ui/Button'
@@ -48,12 +49,15 @@ export const ReviewSheet = (props: Props) => {
   const [understoodAt, setUnderstoodAt] = useState<number | null>(null)
 
   const { data } = review
+  const rows = localReview(request)
   const title = ReviewTitleDictionary[request.kind]
   const understood = data !== null && understoodAt === data.reviewedAt
   const allowed =
     data !== null &&
     data.status !== 'wouldFail' &&
-    (data.status === 'ok' || understood)
+    (rows
+      ? data.status === 'ok' && data.fee !== null && data.warnings.length === 0
+      : data.status === 'ok' || understood)
   const canSign =
     allowed && review.fresh && !locked && execution.phase === 'idle'
   const settled = execution.data !== null
@@ -83,6 +87,16 @@ export const ReviewSheet = (props: Props) => {
 
   const body = (
     <div className={s.body}>
+      {!settled && rows && (
+        <dl className={s.summary}>
+          {rows.map(({ label, value }, index) => (
+            <div key={label + index}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {settled && execution.data ? (
         <ExecutionStatus
           chain={requestChain(request)}

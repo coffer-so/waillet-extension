@@ -21,17 +21,35 @@ import { ChainDictionary } from '@/shared/config/chains'
 import { Env } from '@/shared/config/env'
 import { SolanaMints } from '@/shared/constants/tokens'
 import type { ActionIntent, SignRequest } from '@/shared/types/review'
-import { parseDecimalAmount } from '@/shared/utils/amount'
+import { formatRawAmount, parseDecimalAmount } from '@/shared/utils/amount'
 
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
-  KNOWN_PROGRAM_IDS,
+  COFFER_POOL_PROGRAM_ID,
+  COMPUTE_BUDGET_PROGRAM_ID,
   SYSTEM_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+  TokenLayout,
+  U64_MAX,
 } from './constants'
 import { toBase64 } from './encoding'
 import { assertMainnet, getConnection } from './rpc'
 
-type SwapIntent = Extract<ActionIntent, { family: 'coffer' }>
+type SwapIntent = Extract<ActionIntent, { family: 'coffer'; op: 'swap' }>
+
+type Row = { label: string; value: string }
+const details = Symbol('localCofferSwap')
+type LocalSwap = Extract<SignRequest, { kind: 'solana.transaction' }> & {
+  [details]?: { transaction: string; rows: Row[] }
+}
+
+export const getCofferSwapDetails = (
+  request: SignRequest
+): Row[] | undefined => {
+  if (request.kind !== 'solana.transaction') return
+  const summary = (request as LocalSwap)[details]
+  if (summary?.transaction === request.transaction) return summary.rows
+}
 
 type SwapToken = { mint: string; decimals: number; native: boolean }
 
@@ -72,7 +90,7 @@ const HUNDREDTHS_PER_BPS = 100
 const InstructionTag = {
   createAssociatedIdempotent: 1,
   closeAccount: 9,
-  syncNative: 17,
+  initializeAccount3: 18,
 } as const
 
 const BackendPoolSchema = z.object({
@@ -81,6 +99,7 @@ const BackendPoolSchema = z.object({
   tvlUsd: z.number().nullish(),
   poolEnabled: z.boolean().optional(),
   swapsEnabled: z.boolean().optional(),
+  hidden: z.boolean().optional(),
   tokens: z.array(z.object({ mintAddress: z.string() })),
 })
 
@@ -101,18 +120,14 @@ const parseAmount = (amount: string, decimals: number) => {
   } catch {
     throw new InvalidAmountError(amount)
   }
-  if (raw <= 0n) {
+  if (raw <= 0n || raw > U64_MAX) {
     throw new InvalidAmountError(amount)
   }
   return raw
 }
 
 const assertSlippage = (slippageBps: number) => {
-  if (
-    !Number.isInteger(slippageBps) ||
-    slippageBps < 0 ||
-    BigInt(slippageBps) >= BPS_SCALE
-  ) {
+  if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps > 100) {
     throw new RangeError(`Invalid slippage: ${slippageBps}`)
   }
 }
@@ -135,12 +150,13 @@ const pickDeepestPool = (
   mintIn: string,
   mintOut: string
 ) => {
-  const programId = MAINNET_V51_FACTORY_PROGRAMS.cofferPool.toBase58()
+  const programId = COFFER_POOL_PROGRAM_ID.toBase58()
   const [deepest] = pools
     .filter((pool) => {
       const mints = pool.tokens.map(({ mintAddress }) => mintAddress)
       return (
         pool.programId === programId &&
+        !pool.hidden &&
         pool.poolEnabled !== false &&
         pool.swapsEnabled !== false &&
         mints.includes(mintIn) &&
@@ -211,13 +227,6 @@ const createAssociatedIdempotent = (
     data: Buffer.from([InstructionTag.createAssociatedIdempotent]),
   })
 
-const syncNative = (account: PublicKey, tokenProgram: PublicKey) =>
-  new TransactionInstruction({
-    programId: tokenProgram,
-    keys: [{ pubkey: account, isSigner: false, isWritable: true }],
-    data: Buffer.from([InstructionTag.syncNative]),
-  })
-
 const closeAccount = (
   owner: PublicKey,
   account: PublicKey,
@@ -233,29 +242,51 @@ const closeAccount = (
     data: Buffer.from([InstructionTag.closeAccount]),
   })
 
-const wrapInstructions = (
-  owner: PublicKey,
-  token: SwapToken,
-  account: PublicKey,
-  tokenProgram: PublicKey,
-  lamports: bigint
-) =>
-  token.native
-    ? [
-        createAssociatedIdempotent(
-          owner,
-          account,
-          new PublicKey(token.mint),
-          tokenProgram
-        ),
-        SystemProgram.transfer({
-          fromPubkey: owner,
-          toPubkey: account,
-          lamports,
-        }),
-        syncNative(account, tokenProgram),
-      ]
-    : []
+// The Coffer program accepts wallet-owned token accounts. Native legs use a
+// fresh address created and closed atomically. No pre-existing WSOL account
+// can be drained, even if an ATA is created between review and execution.
+const temporaryWsol = async (owner: PublicKey, amount: bigint) => {
+  const seed = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString(
+    'hex'
+  )
+  const account = await PublicKey.createWithSeed(owner, seed, TOKEN_PROGRAM_ID)
+  const rent = await getConnection().getMinimumBalanceForRentExemption(
+    TokenLayout.accountSize,
+    'confirmed'
+  )
+  if (
+    !Number.isSafeInteger(rent) ||
+    rent <= 0 ||
+    rent > 10_000_000 ||
+    amount + BigInt(rent) > BigInt(Number.MAX_SAFE_INTEGER)
+  )
+    throw new NoRouteError('Invalid native token account funding')
+  const create = SystemProgram.createAccountWithSeed({
+    fromPubkey: owner,
+    basePubkey: owner,
+    newAccountPubkey: account,
+    programId: TOKEN_PROGRAM_ID,
+    lamports: Number(amount + BigInt(rent)),
+    space: TokenLayout.accountSize,
+    seed,
+  })
+  const initialize = new TransactionInstruction({
+    programId: TOKEN_PROGRAM_ID,
+    keys: [
+      { pubkey: account, isSigner: false, isWritable: true },
+      {
+        pubkey: new PublicKey(SolanaMints.wSOL),
+        isSigner: false,
+        isWritable: false,
+      },
+    ],
+    data: Buffer.concat([
+      Buffer.from([InstructionTag.initializeAccount3]),
+      owner.toBuffer(),
+    ]),
+  })
+  return { account, instructions: [create, initialize] }
+}
 
 const loadLookupTable = async (
   pool: PoolInfo
@@ -266,16 +297,7 @@ const loadLookupTable = async (
   const { value } = await getConnection().getAddressLookupTable(
     pool.lookupTable
   )
-  return value ? [value] : []
-}
-
-const assertKnownPrograms = (instructions: TransactionInstruction[]) => {
-  const unknown = instructions.find(
-    ({ programId }) => !KNOWN_PROGRAM_IDS.has(programId.toBase58())
-  )
-  if (unknown) {
-    throw new Error(`Unexpected program: ${unknown.programId.toBase58()}`)
-  }
+  return value?.isActive() && value.key.equals(pool.lookupTable) ? [value] : []
 }
 
 export const buildCofferSwap = async (
@@ -291,6 +313,8 @@ export const buildCofferSwap = async (
   assertSlippage(intent.slippageBps)
   const slippageHundredthsBps = intent.slippageBps * HUNDREDTHS_PER_BPS
   const user = new PublicKey(owner)
+  if (!PublicKey.isOnCurve(user.toBytes()) || user.toBase58() !== owner)
+    throw new NoRouteError('Invalid Solana wallet')
 
   const connection = getConnection()
   await assertMainnet(connection)
@@ -304,13 +328,40 @@ export const buildCofferSwap = async (
     throw new Error(synced.error.humanMessage)
   }
   const pool = synced.data
-  if (pool.hook?.active) {
-    throw new NoRouteError('The pool runs a hook this wallet does not support')
+  if (
+    !pool.address.equals(poolAddress) ||
+    !pool.poolEnabled ||
+    !pool.swapsEnabled ||
+    pool.layoutVersion !== 1 ||
+    pool.hook ||
+    pool.layoutDrift?.length
+  ) {
+    throw new NoRouteError('Unsupported or inactive Coffer pool')
   }
   const tokenInIndex = tokenIndex(pool, tokenIn.mint)
   const tokenOutIndex = tokenIndex(pool, tokenOut.mint)
+  const inToken = poolToken(pool, tokenInIndex)
+  const outToken = poolToken(pool, tokenOutIndex)
+  if (
+    inToken.decimals !== tokenIn.decimals ||
+    outToken.decimals !== tokenOut.decimals ||
+    !inToken.isActive ||
+    outToken.sidelined ||
+    [inToken, outToken].some(
+      (t) =>
+        !t.tokenProgram.equals(TOKEN_PROGRAM_ID) ||
+        t.transferHookProgram ||
+        t.pinnedDecimalsMismatch ||
+        t.extensions?.length ||
+        !t.vault.equals(
+          associatedTokenAddress(poolAddress, t.mint, t.tokenProgram)
+        )
+    )
+  )
+    throw new NoRouteError('Invalid Coffer swap tokens')
 
-  const quoted = client.quoteSwap(tokenInIndex, tokenOutIndex, amountIn, {
+  const sdkAmountIn = toSdkAmount(pool.lpTotalSupply, amountIn)
+  const quoted = client.quoteSwap(tokenInIndex, tokenOutIndex, sdkAmountIn, {
     slippageHundredthsBps,
   })
   if (!quoted.ok) {
@@ -320,10 +371,17 @@ export const buildCofferSwap = async (
   const received = BigInt(quote.amountOutReceived.toString())
   const minAmountOut =
     (received * (BPS_SCALE - BigInt(intent.slippageBps))) / BPS_SCALE
-  if (minAmountOut <= 0n) {
+  if (minAmountOut <= 0n || received > U64_MAX) {
     throw new NoRouteError('Swap output is too small')
   }
-  const sdkAmountIn = toSdkAmount(quote.amountOut, amountIn)
+  if (
+    quote.tokenInIndex !== tokenInIndex ||
+    quote.tokenOutIndex !== tokenOutIndex ||
+    BigInt(quote.amountIn.toString()) !== amountIn ||
+    BigInt(quote.minAmountOut.toString()) !== minAmountOut ||
+    quote.feeSource !== 'pool'
+  )
+    throw new NoRouteError('Coffer quote mismatch')
 
   const extra = await client.resolveSwapExtraAccounts({
     user,
@@ -335,6 +393,7 @@ export const buildCofferSwap = async (
   if (!extra.ok) {
     throw new Error(extra.error.humanMessage)
   }
+  if (extra.data.length) throw new NoRouteError('Unexpected swap accounts')
   const built = client.buildSwapTx({
     user,
     tokenInIndex,
@@ -343,13 +402,12 @@ export const buildCofferSwap = async (
     minAmountOut: toSdkAmount(quote.amountOut, minAmountOut),
     slippageHundredthsBps,
     extraAccounts: extra.data,
+    autoMigrate: false,
   })
   if (!built.ok) {
     throw new Error(built.error.humanMessage)
   }
 
-  const inToken = poolToken(pool, tokenInIndex)
-  const outToken = poolToken(pool, tokenOutIndex)
   const inAccount = associatedTokenAddress(
     user,
     inToken.mint,
@@ -360,29 +418,71 @@ export const buildCofferSwap = async (
     outToken.mint,
     outToken.tokenProgram
   )
+  const [budget, swap] = built.data.instructions
+  const expected = [
+    poolAddress,
+    inToken.mint,
+    outToken.mint,
+    inAccount,
+    outAccount,
+    inToken.vault,
+    outToken.vault,
+    user,
+    TOKEN_PROGRAM_ID,
+    TOKEN_PROGRAM_ID,
+  ]
+  if (
+    built.data.instructions.length !== 2 ||
+    !budget?.programId.equals(COMPUTE_BUDGET_PROGRAM_ID) ||
+    budget.data.length !== 5 ||
+    budget.data[0] !== 2 ||
+    budget.data.readUInt32LE(1) > 1_400_000 ||
+    budget.keys.length !== 0 ||
+    !swap?.programId.equals(COFFER_POOL_PROGRAM_ID) ||
+    swap.keys.length !== expected.length ||
+    swap.keys.some(
+      (key, index) =>
+        !expected[index]?.equals(key.pubkey) || key.isSigner !== (index === 7)
+    ) ||
+    swap.data.length !== 26 ||
+    swap.data.subarray(0, 8).toString('hex') !== 'f8c69e91e17587c8' ||
+    swap.data.readBigUInt64LE(8) !== amountIn ||
+    swap.data.readBigUInt64LE(16) !== minAmountOut ||
+    swap.data[24] !== tokenInIndex ||
+    swap.data[25] !== tokenOutIndex
+  )
+    throw new NoRouteError('Unexpected Coffer swap instruction')
+
+  const temporary =
+    tokenIn.native || tokenOut.native
+      ? await temporaryWsol(user, tokenIn.native ? amountIn : 0n)
+      : null
+  if (temporary) {
+    const position = tokenIn.native ? 3 : 4
+    swap.keys[position] = {
+      pubkey: temporary.account,
+      isSigner: false,
+      isWritable: true,
+    }
+  }
   const instructions = [
-    ...wrapInstructions(
-      user,
-      tokenIn,
-      inAccount,
-      inToken.tokenProgram,
-      amountIn
-    ),
-    createAssociatedIdempotent(
-      user,
-      outAccount,
-      outToken.mint,
-      outToken.tokenProgram
-    ),
-    ...built.data.instructions,
-    ...(tokenIn.native
-      ? [closeAccount(user, inAccount, inToken.tokenProgram)]
-      : []),
+    budget,
+    ...(temporary?.instructions ?? []),
     ...(tokenOut.native
-      ? [closeAccount(user, outAccount, outToken.tokenProgram)]
+      ? []
+      : [
+          createAssociatedIdempotent(
+            user,
+            outAccount,
+            outToken.mint,
+            TOKEN_PROGRAM_ID
+          ),
+        ]),
+    swap,
+    ...(temporary
+      ? [closeAccount(user, temporary.account, TOKEN_PROGRAM_ID)]
       : []),
   ]
-  assertKnownPrograms(instructions)
 
   const [lookupTables, { blockhash }] = await Promise.all([
     loadLookupTable(pool),
@@ -394,12 +494,31 @@ export const buildCofferSwap = async (
     instructions,
   }).compileToV0Message(lookupTables)
 
-  return [
+  const bytes = new VersionedTransaction(message).serialize()
+  if (bytes.length > 1232 || message.header.numRequiredSignatures !== 1)
+    throw new NoRouteError('Invalid Coffer transaction')
+  const transaction = toBase64(bytes)
+  const rows = [
+    { label: 'Coffer pool', value: poolAddress.toBase58() },
     {
-      kind: 'solana.transaction',
-      source: { type: 'agent', chatSession: '' },
-      transaction: toBase64(new VersionedTransaction(message).serialize()),
-      submit: true,
+      label: 'You pay',
+      value: `${formatRawAmount(amountIn, tokenIn.decimals)} ${intent.tokenIn.toUpperCase()}`,
+    },
+    {
+      label: 'Expected',
+      value: `${formatRawAmount(received, tokenOut.decimals)} ${intent.tokenOut.toUpperCase()}`,
+    },
+    {
+      label: 'Minimum',
+      value: `${formatRawAmount(minAmountOut, tokenOut.decimals)} ${intent.tokenOut.toUpperCase()}`,
     },
   ]
+  const request: LocalSwap = {
+    kind: 'solana.transaction',
+    source: { type: 'agent', chatSession: '' },
+    transaction,
+    submit: true,
+    [details]: { transaction, rows },
+  }
+  return [request]
 }

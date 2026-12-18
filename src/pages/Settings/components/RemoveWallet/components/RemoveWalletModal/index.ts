@@ -1,0 +1,1 @@
+export { RemoveWalletModal } from './RemoveWalletModal'

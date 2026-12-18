@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 
-import { useSession } from '@/providers/SessionProvider'
+import { useSession, useWalletProfiles } from '@/providers/SessionProvider'
 import logoSvg from '@/shared/assets/icons/brand/logo.svg?raw'
 import { AppRoutes } from '@/shared/constants/routes'
 import { WrongPasswordError } from '@/shared/lib/vault/crypto'
@@ -10,6 +10,7 @@ import { UnlockCooldownError } from '@/shared/lib/vault/unlock'
 import { Button } from '@/shared/ui/Button'
 import { Icon } from '@/shared/ui/Icon'
 import { InputField } from '@/shared/ui/InputField'
+import { shortenAddress } from '@/shared/utils/format'
 
 import { UnlockCopyDictionary } from './lib/UnlockCopyDictionary'
 import { unlockSchema } from './lib/unlockSchema'
@@ -18,6 +19,7 @@ import s from './Unlock.module.scss'
 
 export const Unlock = () => {
   const { unlock } = useSession()
+  const { profiles, switchWallet } = useWalletProfiles()
   const navigate = useNavigate()
   const {
     register,
@@ -63,6 +65,29 @@ export const Unlock = () => {
           <p className={s.subtitle}>{UnlockCopyDictionary.subtitle}</p>
         </div>
         <div className={s.fields}>
+          {profiles.length > 1 && (
+            <label className={s.wallet}>
+              <span>{UnlockCopyDictionary.walletLabel}</span>
+              <select
+                className={s.walletSelect}
+                disabled={isSubmitting}
+                onChange={(event) =>
+                  void switchWallet(event.target.value).catch(() => undefined)
+                }
+                value={profiles.find((profile) => profile.active)?.id ?? ''}
+              >
+                {profiles.map((profile, index) => (
+                  <option key={profile.id} value={profile.id}>
+                    {`${UnlockCopyDictionary.walletOption} ${index + 1}${
+                      profile.addresses
+                        ? ` · ${shortenAddress(profile.addresses.solana)}`
+                        : ''
+                    }`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <InputField
             autoComplete="current-password"
             autoFocus

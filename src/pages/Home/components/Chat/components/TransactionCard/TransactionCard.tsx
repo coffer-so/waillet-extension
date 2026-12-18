@@ -26,6 +26,7 @@ const TransactionStatusDictionary = {
   rejected: { label: 'Rejected', tone: 'negative' },
   failed: { label: 'Failed', tone: 'negative' },
   cancelled: { label: 'Cancelled', tone: 'warning' },
+  partial: { label: 'Partially completed', tone: 'warning' },
   expired: { label: 'Expired', tone: 'warning' },
 } as const satisfies Record<CardStatus, BlockBadge>
 

@@ -36,6 +36,7 @@ export type ChatDraft = {
 }
 
 export type CardStatus =
+  | 'partial'
   | 'ready'
   | 'preview'
   | 'unverified'
@@ -67,9 +68,19 @@ export type TransactionCardData = {
 }
 
 export type BuilderStatus =
-  'available' | 'unavailable' | 'signed' | 'rejected' | 'failed' | 'cancelled'
+  | 'partial'
+  | 'available'
+  | 'building'
+  | 'unavailable'
+  | 'signed'
+  | 'rejected'
+  | 'failed'
+  | 'cancelled'
 
 export type BuilderCardData = {
+  summary?: string
+  swapDraft?: { input: 'SOL' | 'USDC'; suggested: string }
+  swapAction?: 'Review' | 'Recheck'
   cardId: string
   family: BuilderFamily
   operation: string

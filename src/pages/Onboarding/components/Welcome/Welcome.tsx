@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router'
 
+import { useWalletProfiles } from '@/providers/SessionProvider'
 import logoSvg from '@/shared/assets/icons/brand/logo.svg?raw'
 import { AppRoutes } from '@/shared/constants/routes'
 import { generateMnemonic } from '@/shared/lib/keyring/mnemonic'
@@ -14,6 +15,7 @@ import s from './Welcome.module.scss'
 export const Welcome = () => {
   const { setMnemonic } = useOnboarding()
   const navigate = useNavigate()
+  const { profiles, cancelAddWallet } = useWalletProfiles()
 
   const onCreate = () => {
     setMnemonic(generateMnemonic())
@@ -39,6 +41,16 @@ export const Welcome = () => {
         <Button fullWidth onClick={onImport} size="lg" variant="secondary">
           {OnboardingCopyDictionary.importAction}
         </Button>
+        {profiles.length > 0 && (
+          <Button
+            fullWidth
+            onClick={() => void cancelAddWallet().catch(() => undefined)}
+            size="lg"
+            variant="secondary"
+          >
+            {OnboardingCopyDictionary.backToWallets}
+          </Button>
+        )}
       </div>
     </section>
   )

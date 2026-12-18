@@ -15,6 +15,7 @@ import { buildAaveAction } from './aave'
 import { getAvalancheBalances } from './balances'
 import { assertAvalancheMainnet, getAvalancheClient } from './client'
 import { confirmEvmTransaction } from './confirm'
+import { checkAvalanchePlan } from './plans'
 import { reviewEvmRequest } from './review'
 import {
   signEvmPersonalMessage,
@@ -26,6 +27,7 @@ import { reviewStamps } from './stamps'
 import { submitEvmTransaction } from './submit'
 import { buildEvmTransfer } from './transfer'
 import type { TransactionStamp } from './types'
+import { buildUniswapLP, checkedLocalMint } from './uniswapLiquidity'
 
 const takeStamp = (request: SignRequest) => {
   const stamp = reviewStamps.get(request)
@@ -56,6 +58,11 @@ const execute = async (
     throw new StaleReviewError()
   if (request.kind === 'evm.transaction' && stamp.kind === 'transaction') {
     await assertFresh(account.address, stamp)
+    if (
+      typeof checkedLocalMint(request, account.address) === 'string' ||
+      (await checkAvalanchePlan(request, getAvalancheClient()))
+    )
+      throw new StaleReviewError()
     await assertUnlocked()
     const serialized = await signEvmTransaction(
       account,
@@ -96,6 +103,8 @@ export const avalancheAdapter: ChainAdapter = {
   buildAction: async (intent, owner) => {
     if (intent.family !== 'avalanche') throw new Error('Unsupported action')
     if (intent.op === 'transfer') return buildEvmTransfer(intent, owner)
+    if (intent.op === 'lp')
+      return buildUniswapLP({ wavax: intent.wavax, usdc: intent.usdc }, owner)
     return buildAaveAction(intent, owner)
   },
   review: reviewEvmRequest,

@@ -75,6 +75,7 @@ const renderSettings = async () => {
       { path: AppRoutes.settings, element: <Settings /> },
       { path: AppRoutes.home, element: <p>Home page</p> },
       { path: AppRoutes.onboarding, element: <p>Onboarding page</p> },
+      { path: AppRoutes.unlock, element: <p>Unlock page</p> },
     ],
     { initialEntries: [AppRoutes.settings] }
   )
@@ -199,5 +200,56 @@ describe('Settings', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(AppRoutes.home)
     )
+  })
+
+  it('hides Remove this wallet with a single wallet', async () => {
+    await renderSettings()
+    await screen.findByText('https://swap.example')
+    expect(
+      screen.queryByRole('button', { name: 'Remove this wallet' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('removes only the active wallet after confirmation', async () => {
+    const user = userEvent.setup()
+    const second: LockedVault = { ...storedVault, salt: 'c2Vjb25k' }
+    const B = { solana: 'B-solana', avalanche: '0xb0' }
+    await fakeBrowser.storage.local.set({
+      [StorageKeys.walletProfiles]: [{ vault: second, addresses: B }],
+      [StorageKeys.accountName]: {
+        [TEST_ADDRESSES.solana]: 'Main',
+        [B.solana]: 'Two',
+      },
+    })
+    const router = await renderSettings()
+    const remove = await screen.findByRole('button', {
+      name: 'Remove this wallet',
+    })
+
+    await user.click(remove)
+    let dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    )
+    expect(
+      (await fakeBrowser.storage.local.get(StorageKeys.vault))[
+        StorageKeys.vault
+      ]
+    ).toEqual(storedVault)
+
+    await user.click(remove)
+    dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(AppRoutes.unlock)
+    )
+    const stored = await fakeBrowser.storage.local.get(null)
+    expect(stored[StorageKeys.vault]).toEqual(second)
+    expect(stored[StorageKeys.addresses]).toEqual(B)
+    expect(stored[StorageKeys.walletProfiles]).toBeUndefined()
+    expect(stored[StorageKeys.accountName]).toEqual({ [B.solana]: 'Two' })
+    expect(fakeSession.key).toBeNull()
+    expect(logout).toHaveBeenCalledOnce()
   })
 })

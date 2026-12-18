@@ -54,6 +54,7 @@ export const createProposalQueue = (deps: QueueDeps) => {
   let generation = 0
   let run = 0
   let listener: StatusListener | null = null
+  let confirmedSteps = 0
   let expiresAt = Number.POSITIVE_INFINITY
   let clock: () => number = Date.now
 
@@ -62,7 +63,13 @@ export const createProposalQueue = (deps: QueueDeps) => {
   const settle = (status: CardStatus) => {
     const current = listener
     listener = null
-    current?.(status)
+    if (current && confirmedSteps > 0 && status !== 'signed') {
+      current('partial')
+      notify(
+        'Earlier steps were confirmed. Check balances and approvals before trying again.'
+      )
+    } else current?.(status)
+    confirmedSteps = 0
   }
 
   const stop = () => {
@@ -92,7 +99,7 @@ export const createProposalQueue = (deps: QueueDeps) => {
       expire()
       return
     }
-    const current = run
+    const current = ++run
     const isCurrent = () => current === run
     open = true
     present(request, {
@@ -116,11 +123,18 @@ export const createProposalQueue = (deps: QueueDeps) => {
           href ?? undefined
         )
         if (outcome.confirmation === 'confirmed' && queue.length > 0) {
+          confirmedSteps += 1
           showNext()
           return
         }
+        const incomplete =
+          queue.length > 0 && outcome.confirmation === 'unknown'
         queue = []
-        settle(ConfirmationStatusDictionary[outcome.confirmation])
+        settle(
+          incomplete
+            ? 'partial'
+            : ConfirmationStatusDictionary[outcome.confirmation]
+        )
       },
       onDismiss: () => {
         if (isCurrent()) open = false
@@ -136,7 +150,7 @@ export const createProposalQueue = (deps: QueueDeps) => {
     options: EnqueueOptions = {}
   ) => {
     const { onStatus = noop, expiresAtMs, now = Date.now } = options
-    if (startedAt !== generation || requests.length === 0) {
+    if (startedAt !== generation || requests.length === 0 || open) {
       onStatus('cancelled')
       return
     }
@@ -154,5 +168,5 @@ export const createProposalQueue = (deps: QueueDeps) => {
     showNext()
   }
 
-  return { begin, enqueue, discard }
+  return { begin, enqueue, discard, busy: () => open }
 }

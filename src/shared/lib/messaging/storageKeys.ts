@@ -8,4 +8,5 @@ export const StorageKeys = {
   grants: 'grants',
   theme: 'theme',
   accountName: 'accountName',
+  walletProfiles: 'walletProfiles',
 } as const

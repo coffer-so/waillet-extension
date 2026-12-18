@@ -1,11 +1,14 @@
-import { MAINNET_V51_FACTORY_PROGRAMS } from '@coffer_so/sdk'
+import {
+  buildSwapTx,
+  decodeMintAccount,
+  MAINNET_V51_FACTORY_PROGRAMS,
+} from '@coffer_so/sdk'
 import type * as Sdk from '@coffer_so/sdk'
 import {
   AddressLookupTableAccount,
-  ComputeBudgetProgram,
   PublicKey,
   SystemInstruction,
-  TransactionInstruction,
+  type TransactionInstruction,
   TransactionMessage,
   VersionedTransaction,
 } from '@solana/web3.js'
@@ -18,6 +21,7 @@ import { TEST_ADDRESSES } from '@/test-utils/fakes'
 
 import {
   buildCofferSwap,
+  getCofferSwapDetails,
   InvalidAmountError,
   NoRouteError,
   UnknownTokenError,
@@ -37,17 +41,13 @@ import {
   fixtureAddress,
 } from './testFixtures'
 
-type SwapIntent = Extract<ActionIntent, { family: 'coffer' }>
+type SwapIntent = Extract<ActionIntent, { family: 'coffer'; op: 'swap' }>
 
-class FakeBn {
-  readonly value: string
-  constructor(value: string | number | bigint) {
-    this.value = value.toString()
-  }
-  toString() {
-    return this.value
-  }
-}
+const mintData = Buffer.alloc(82)
+mintData[45] = 1
+const SdkAmount = decodeMintAccount(mintData).supply.constructor as new (
+  amount: number
+) => Sdk.SwapQuote['amountOut']
 
 const sdk = vi.hoisted(() => ({
   steps: [] as string[],
@@ -97,16 +97,16 @@ const deepPool = fixtureAddress(32)
 const foreignPool = fixtureAddress(33)
 const usdcOnlyPool = fixtureAddress(34)
 const lookupTable = new PublicKey(fixtureAddress(35))
-const usdcVault = new PublicKey(fixtureAddress(36))
-const solVault = new PublicKey(fixtureAddress(37))
 const usdc = new PublicKey(SolanaMints.USDC)
 const wsol = new PublicKey(SolanaMints.wSOL)
 
-const ata = (mint: PublicKey) =>
+const ata = (mint: PublicKey, wallet = owner) =>
   PublicKey.findProgramAddressSync(
-    [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
+    [wallet.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
     ASSOCIATED_TOKEN_PROGRAM_ID
   )[0]
+const usdcVault = ata(usdc, new PublicKey(deepPool))
+const solVault = ata(wsol, new PublicKey(deepPool))
 
 const backendPool = (
   poolAddress: string,
@@ -124,10 +124,14 @@ const backendPool = (
 
 const poolInfo = (lookup: PublicKey) => ({
   address: new PublicKey(deepPool),
+  poolEnabled: true,
+  swapsEnabled: true,
+  layoutVersion: 1,
   tokenCount: 2,
   tokens: [
     {
       index: 0,
+      isActive: true,
       mint: usdc,
       tokenProgram: TOKEN_PROGRAM_ID,
       decimals: 6,
@@ -135,6 +139,7 @@ const poolInfo = (lookup: PublicKey) => ({
     },
     {
       index: 1,
+      isActive: true,
       mint: wsol,
       tokenProgram: TOKEN_PROGRAM_ID,
       decimals: 9,
@@ -143,26 +148,17 @@ const poolInfo = (lookup: PublicKey) => ({
   ],
   lookupTable: lookup,
   hook: null,
-  lpTotalSupply: new FakeBn(1),
+  lpTotalSupply: new SdkAmount(1),
 })
 
-const swapInstruction = () =>
-  new TransactionInstruction({
-    programId: COFFER_POOL_PROGRAM_ID,
-    keys: [
-      { pubkey: new PublicKey(deepPool), isSigner: false, isWritable: true },
-      { pubkey: usdcVault, isSigner: false, isWritable: true },
-      { pubkey: solVault, isSigner: false, isWritable: true },
-      { pubkey: owner, isSigner: true, isWritable: true },
-    ],
-    data: Buffer.from([1, 2, 3]),
-  })
-
 const quote = {
-  amountIn: 100_000_000n,
-  amountOut: new FakeBn(15_000_100),
-  amountOutReceived: new FakeBn(15_000_000),
-  minAmountOut: new FakeBn(1),
+  amountIn: new SdkAmount(100_000_000),
+  amountOut: new SdkAmount(15_000_100),
+  amountOutReceived: new SdkAmount(15_000_000),
+  minAmountOut: new SdkAmount(14_925_000),
+  feeSource: 'pool',
+  tokenInIndex: 1,
+  tokenOutIndex: 0,
 }
 
 const install = (options: { lookup?: PublicKey; pools?: unknown[] } = {}) => {
@@ -186,25 +182,28 @@ const install = (options: { lookup?: PublicKey; pools?: unknown[] } = {}) => {
     sdk.steps.push('sync')
     return { ok: true, data: poolInfo(lookup) }
   })
-  sdk.pool.quoteSwap.mockImplementation(() => {
-    sdk.steps.push('quoteSwap')
-    return { ok: true, data: quote }
-  })
+  sdk.pool.quoteSwap.mockImplementation(
+    (tokenInIndex, tokenOutIndex, amountIn) => {
+      sdk.steps.push('quoteSwap')
+      return {
+        ok: true,
+        data: { ...quote, tokenInIndex, tokenOutIndex, amountIn },
+      }
+    }
+  )
   sdk.pool.resolveSwapExtraAccounts.mockImplementation(async () => {
     sdk.steps.push('resolveSwapExtraAccounts')
     return { ok: true, data: [] }
   })
-  sdk.pool.buildSwapTx.mockImplementation(() => {
+  sdk.pool.buildSwapTx.mockImplementation((args) => {
     sdk.steps.push('buildSwapTx')
     return {
       ok: true,
-      data: {
-        instructions: [
-          ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
-          swapInstruction(),
-        ],
-        suggestedCuLimit: 400_000,
-      },
+      data: buildSwapTx(
+        sdk.getConfig.mock.results[0]?.value,
+        poolInfo(lookup) as unknown as Sdk.PoolInfo,
+        args
+      ),
     }
   })
   const alt = new AddressLookupTableAccount({
@@ -217,6 +216,7 @@ const install = (options: { lookup?: PublicKey; pools?: unknown[] } = {}) => {
     },
   })
   const { mock, connection } = createMockConnection({
+    getMinimumBalanceForRentExemption: vi.fn().mockResolvedValue(2039280),
     getLatestBlockhash: vi.fn().mockResolvedValue({
       blockhash: FIXED_BLOCKHASH,
       lastValidBlockHeight: 500,
@@ -275,9 +275,14 @@ describe('buildCofferSwap', () => {
       'resolveSwapExtraAccounts',
       'buildSwapTx',
     ])
-    expect(sdk.pool.quoteSwap).toHaveBeenCalledWith(1, 0, 100_000_000n, {
-      slippageHundredthsBps: 5_000,
-    })
+    expect(sdk.pool.quoteSwap).toHaveBeenCalledWith(
+      1,
+      0,
+      new SdkAmount(100_000_000),
+      {
+        slippageHundredthsBps: 5_000,
+      }
+    )
     const [resolveParams] = sdk.pool.resolveSwapExtraAccounts.mock.calls[0]!
     expect(resolveParams.user.equals(owner)).toBe(true)
     expect(resolveParams).toMatchObject({ tokenInIndex: 1, tokenOutIndex: 0 })
@@ -290,9 +295,9 @@ describe('buildCofferSwap', () => {
       slippageHundredthsBps: 5_000,
       extraAccounts: [],
     })
-    expect(buildParams.amountIn).toBeInstanceOf(FakeBn)
+    expect(buildParams.amountIn).toBeInstanceOf(SdkAmount)
     expect(buildParams.amountIn.toString()).toBe('100000000')
-    expect(buildParams.minAmountOut).toBeInstanceOf(FakeBn)
+    expect(buildParams.minAmountOut).toBeInstanceOf(SdkAmount)
     expect(buildParams.minAmountOut.toString()).toBe('14925000')
 
     expect(requests).toHaveLength(1)
@@ -317,11 +322,10 @@ describe('buildCofferSwap', () => {
 
     const instructions = message.instructions
     expect(programsOf(instructions)).toEqual([
-      ASSOCIATED_TOKEN_PROGRAM_ID.toBase58(),
+      COMPUTE_BUDGET_PROGRAM_ID.toBase58(),
       SYSTEM_PROGRAM_ID.toBase58(),
       TOKEN_PROGRAM_ID.toBase58(),
       ASSOCIATED_TOKEN_PROGRAM_ID.toBase58(),
-      COMPUTE_BUDGET_PROGRAM_ID.toBase58(),
       COFFER_POOL_PROGRAM_ID.toBase58(),
       TOKEN_PROGRAM_ID.toBase58(),
     ])
@@ -329,24 +333,41 @@ describe('buildCofferSwap', () => {
       programsOf(instructions).every((id) => KNOWN_PROGRAM_IDS.has(id))
     ).toBe(true)
 
-    const [createWsol, wrap, syncNative, createUsdc, , , close] = instructions
-    expect(createWsol?.data).toEqual(Buffer.from([1]))
-    expect(createWsol?.keys[1]?.pubkey.equals(ata(wsol))).toBe(true)
-    expect(createWsol?.keys[3]?.pubkey.equals(wsol)).toBe(true)
-    expect(SystemInstruction.decodeTransfer(wrap!)).toEqual({
+    const [, createWsol, init, createUsdc, swap, close] = instructions
+    const created = SystemInstruction.decodeCreateWithSeed(createWsol!)
+    expect(created).toMatchObject({
       fromPubkey: owner,
-      toPubkey: ata(wsol),
-      lamports: 100_000_000n,
+      basePubkey: owner,
+      programId: TOKEN_PROGRAM_ID,
+      space: 165,
+      lamports: 102_039_280,
     })
-    expect(syncNative?.data).toEqual(Buffer.from([17]))
-    expect(syncNative?.keys[0]?.pubkey.equals(ata(wsol))).toBe(true)
+    expect(created.newAccountPubkey.equals(ata(wsol))).toBe(false)
+    expect(created.newAccountPubkey).toEqual(
+      await PublicKey.createWithSeed(owner, created.seed, TOKEN_PROGRAM_ID)
+    )
+    expect(init?.data).toEqual(
+      Buffer.concat([Buffer.from([18]), owner.toBuffer()])
+    )
+    expect(init?.keys[0]?.pubkey.equals(created.newAccountPubkey)).toBe(true)
+    expect(swap?.keys[3]?.pubkey.equals(created.newAccountPubkey)).toBe(true)
+    expect(swap?.data.readBigUInt64LE(16)).toBe(14_925_000n)
     expect(createUsdc?.keys[1]?.pubkey.equals(ata(usdc))).toBe(true)
     expect(close?.data).toEqual(Buffer.from([9]))
     expect(close?.keys.map(({ pubkey }) => pubkey.toBase58())).toEqual([
-      ata(wsol).toBase58(),
+      created.newAccountPubkey.toBase58(),
       owner.toBase58(),
       owner.toBase58(),
     ])
+    expect(getCofferSwapDetails({ ...request })).toEqual([
+      { label: 'Coffer pool', value: deepPool },
+      { label: 'You pay', value: '0.1 SOL' },
+      { label: 'Expected', value: '15 USDC' },
+      { label: 'Minimum', value: '14.925 USDC' },
+    ])
+    expect(
+      getCofferSwapDetails({ ...request, transaction: 'changed' })
+    ).toBeUndefined()
   })
 
   it('configures the SDK for the v5.1 mainnet factory', async () => {
@@ -375,20 +396,29 @@ describe('buildCofferSwap', () => {
     )
     if (request?.kind !== 'solana.transaction') throw new Error('kind')
 
-    expect(sdk.pool.quoteSwap).toHaveBeenCalledWith(0, 1, 2_500_000n, {
-      slippageHundredthsBps: 5_000,
-    })
+    expect(sdk.pool.quoteSwap).toHaveBeenCalledWith(
+      0,
+      1,
+      new SdkAmount(2_500_000),
+      {
+        slippageHundredthsBps: 5_000,
+      }
+    )
     const { transaction, message } = decode(request.transaction)
     expect(transaction.message.addressTableLookups).toHaveLength(0)
     expect(programsOf(message.instructions)).toEqual([
-      ASSOCIATED_TOKEN_PROGRAM_ID.toBase58(),
       COMPUTE_BUDGET_PROGRAM_ID.toBase58(),
+      SYSTEM_PROGRAM_ID.toBase58(),
+      TOKEN_PROGRAM_ID.toBase58(),
       COFFER_POOL_PROGRAM_ID.toBase58(),
       TOKEN_PROGRAM_ID.toBase58(),
     ])
-    const [createWsol, , , close] = message.instructions
-    expect(createWsol?.keys[1]?.pubkey.equals(ata(wsol))).toBe(true)
-    expect(close?.keys[0]?.pubkey.equals(ata(wsol))).toBe(true)
+    const [, createWsol, , swap, close] = message.instructions
+    const created = SystemInstruction.decodeCreateWithSeed(createWsol!)
+    expect(created.lamports).toBe(2_039_280)
+    expect(created.newAccountPubkey.equals(ata(wsol))).toBe(false)
+    expect(swap?.keys[4]?.pubkey).toEqual(created.newAccountPubkey)
+    expect(close?.keys[0]?.pubkey).toEqual(created.newAccountPubkey)
   })
 
   it('throws UnknownTokenError for an unknown symbol', async () => {
@@ -398,6 +428,94 @@ describe('buildCofferSwap', () => {
       buildCofferSwap(intent({ tokenOut: 'BONK' }), owner.toBase58())
     ).rejects.toBeInstanceOf(UnknownTokenError)
     expect(sdk.backend.getPoolsByTokenPair).not.toHaveBeenCalled()
+  })
+
+  it('uses the existing WSOL account without closing it for explicit WSOL', async () => {
+    install({ lookup: PublicKey.default })
+    const [request] = await buildCofferSwap(
+      intent({ tokenIn: 'WSOL' }),
+      owner.toBase58()
+    )
+    if (request?.kind !== 'solana.transaction') throw new Error('kind')
+    const { message } = decode(request.transaction)
+    expect(programsOf(message.instructions)).toEqual([
+      COMPUTE_BUDGET_PROGRAM_ID.toBase58(),
+      ASSOCIATED_TOKEN_PROGRAM_ID.toBase58(),
+      COFFER_POOL_PROGRAM_ID.toBase58(),
+    ])
+    expect(message.instructions.at(-1)?.keys[3]?.pubkey).toEqual(ata(wsol))
+  })
+
+  it('refuses hooked and disabled pools, untrusted token accounts and extra metas', async () => {
+    install()
+    const active = poolInfo(lookupTable)
+    for (const overrides of [
+      { hook: { active: true } },
+      { swapsEnabled: false },
+      { layoutVersion: 0 },
+      { address: new PublicKey(foreignPool) },
+      {
+        tokens: active.tokens.map((t) => ({
+          ...t,
+          transferHookProgram: owner,
+        })),
+      },
+      { tokens: active.tokens.map((t) => ({ ...t, vault: owner })) },
+    ]) {
+      sdk.pool.sync.mockResolvedValueOnce({
+        ok: true,
+        data: { ...active, ...overrides },
+      })
+      await expect(
+        buildCofferSwap(intent(), owner.toBase58())
+      ).rejects.toBeInstanceOf(NoRouteError)
+    }
+    sdk.pool.resolveSwapExtraAccounts.mockResolvedValueOnce({
+      ok: true,
+      data: [{ pubkey: owner }],
+    })
+    await expect(buildCofferSwap(intent(), owner.toBase58())).rejects.toThrow(
+      'Unexpected swap accounts'
+    )
+    expect(sdk.pool.buildSwapTx).not.toHaveBeenCalled()
+  })
+
+  it('refuses a weakened on-chain minimum or altered wallet destination', async () => {
+    install()
+    const normal = sdk.pool.buildSwapTx.getMockImplementation()!
+    for (const redirect of [false, true]) {
+      sdk.pool.buildSwapTx.mockImplementationOnce((params) => {
+        const built = normal(params)
+        const swap = built.data.instructions.at(-1)
+        if (redirect) swap.keys[4].pubkey = new PublicKey(foreignPool)
+        else swap.data.writeBigUInt64LE(1n, 16)
+        return built
+      })
+      await expect(buildCofferSwap(intent(), owner.toBase58())).rejects.toThrow(
+        'Unexpected Coffer swap instruction'
+      )
+    }
+  })
+
+  it('refuses stale minOut, oversized amounts, abnormal rent and unsafe slippage', async () => {
+    const { mock } = install()
+    await expect(
+      buildCofferSwap(intent({ slippageBps: 101 }), owner.toBase58())
+    ).rejects.toThrow('Invalid slippage')
+    await expect(
+      buildCofferSwap(intent({ amount: '18446744074' }), owner.toBase58())
+    ).rejects.toBeInstanceOf(InvalidAmountError)
+    sdk.pool.quoteSwap.mockReturnValueOnce({
+      ok: true,
+      data: { ...quote, minAmountOut: new SdkAmount(1) },
+    })
+    await expect(buildCofferSwap(intent(), owner.toBase58())).rejects.toThrow(
+      'Coffer quote mismatch'
+    )
+    mock.getMinimumBalanceForRentExemption!.mockResolvedValueOnce(1_000_000_000)
+    await expect(buildCofferSwap(intent(), owner.toBase58())).rejects.toThrow(
+      'Invalid native token account funding'
+    )
   })
 
   it('throws NoRouteError when no Coffer pool holds both mints', async () => {
@@ -423,7 +541,7 @@ describe('buildCofferSwap', () => {
     install()
     sdk.pool.quoteSwap.mockReturnValue({
       ok: true,
-      data: { ...quote, amountOutReceived: new FakeBn(1) },
+      data: { ...quote, amountOutReceived: new SdkAmount(1) },
     })
 
     await expect(

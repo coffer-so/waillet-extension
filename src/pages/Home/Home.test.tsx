@@ -10,7 +10,10 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { ModalProvider } from '@/providers/ModalProvider'
 import { NetworkProvider, useNetwork } from '@/providers/NetworkProvider'
 import type { ChainChangeListener } from '@/providers/NetworkProvider'
-import type { SessionContextValue } from '@/providers/SessionProvider'
+import type {
+  SessionContextValue,
+  WalletProfilesValue,
+} from '@/providers/SessionProvider'
 import { getChainAdapter } from '@/shared/chains'
 import { buildSolanaTransfer } from '@/shared/chains/solana/transfer'
 import type * as TransferModule from '@/shared/chains/solana/transfer'
@@ -27,10 +30,12 @@ import { Home } from './Home'
 
 const session = vi.hoisted(() => ({
   current: null as SessionContextValue | null,
+  wallets: null as WalletProfilesValue | null,
 }))
 
 vi.mock('@/providers/SessionProvider', () => ({
   useSession: () => session.current,
+  useWalletProfiles: () => session.wallets,
 }))
 
 vi.mock('@/shared/chains', () => ({ getChainAdapter: vi.fn() }))
@@ -118,6 +123,23 @@ describe('Home', () => {
       lock: vi.fn(async () => undefined),
       createWallet: vi.fn(),
       resetWallet: vi.fn(),
+    }
+    session.wallets = {
+      profiles: [
+        { id: 'salt-a', addresses: TEST_ADDRESSES, active: true },
+        {
+          id: 'salt-b',
+          addresses: {
+            solana: 'B1111111111111111111111111111111',
+            avalanche: '0xb0',
+          },
+          active: false,
+        },
+      ],
+      switchWallet: vi.fn(async () => undefined),
+      addWallet: vi.fn(async () => undefined),
+      cancelAddWallet: vi.fn(async () => undefined),
+      removeWallet: vi.fn(async () => undefined),
     }
     getBalances.mockClear()
     vi.mocked(getChainAdapter).mockImplementation((chain) =>
@@ -320,5 +342,30 @@ describe('Home', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(AppRoutes.settings)
     )
+  })
+
+  it('lists wallets in the account menu and switches or adds one', async () => {
+    const user = userEvent.setup()
+    renderHome()
+    await user.click(await screen.findByRole('button', { name: /Account 1/ }))
+    const menu = screen.getByRole('menu', { name: 'Accounts' })
+    expect(within(menu).getByText('Wallets')).toBeInTheDocument()
+    const items = within(menu).getAllByRole('menuitem', { name: /Account 1/ })
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveAttribute('aria-current', 'true')
+    await user.click(items[0]!)
+    expect(session.wallets?.switchWallet).not.toHaveBeenCalled()
+    await user.click(await screen.findByRole('button', { name: /Account 1/ }))
+    await user.click(
+      within(screen.getByRole('menu')).getAllByRole('menuitem', {
+        name: /Account 1/,
+      })[1]!
+    )
+    expect(session.wallets?.switchWallet).toHaveBeenCalledWith('salt-b')
+    await user.click(await screen.findByRole('button', { name: /Account 1/ }))
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Add or import wallet' })
+    )
+    expect(session.wallets?.addWallet).toHaveBeenCalledOnce()
   })
 })

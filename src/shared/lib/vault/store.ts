@@ -5,7 +5,7 @@ import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
 
 import type { LockedVault } from './crypto'
 
-const lockedVaultSchema = z.object({
+export const lockedVaultSchema = z.object({
   version: z.literal(1),
   kdf: z.literal('pbkdf2-sha256'),
   iterations: z.number().int().min(600_000),

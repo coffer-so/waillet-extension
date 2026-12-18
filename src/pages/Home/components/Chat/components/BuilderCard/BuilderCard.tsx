@@ -1,8 +1,12 @@
+import { useState } from 'react'
+
 import type { BuilderFamily } from '@/shared/lib/walletUi'
 import { Button } from '@/shared/ui/Button'
+import { Input } from '@/shared/ui/Input'
 
 import type { BuilderCardData, BuilderStatus } from '../../constants'
 import { useChatActions } from '../../context'
+import { validSwapAmount } from '../../lib/blockParts'
 import { externalBuilder } from '../../lib/externalBuilder'
 import { BlockCard } from '../BlockCard'
 import type { BlockBadge } from '../BlockCard'
@@ -24,7 +28,9 @@ const BuilderFamilyDictionary = {
 } as const satisfies Record<BuilderFamily, string>
 
 const BuilderStatusDictionary = {
+  partial: { label: 'Partially completed', tone: 'warning' },
   available: null,
+  building: { label: 'Preparing…', tone: 'warning' },
   unavailable: { label: 'Unavailable', tone: 'warning' },
   signed: { label: 'Signed', tone: 'positive' },
   rejected: { label: 'Rejected', tone: 'negative' },
@@ -38,18 +44,19 @@ const builderTitle = (family: BuilderFamily, operation: string) =>
     : `${BuilderFamilyDictionary[family]} ${operation}`
 
 export const BuilderCard = (props: Props) => {
-  const { cardId, family, operation, status } = props
+  const { cardId, family, operation, status, swapDraft, swapAction } = props
   const { openBuilder } = useChatActions()
+  const [amount, setAmount] = useState(swapDraft?.suggested ?? '')
+  const invalid = swapDraft ? !validSwapAmount(amount, swapDraft.input) : false
 
-  const external = externalBuilder(family, operation)
+  const external = props.summary ? null : externalBuilder(family, operation)
   if (status === 'unavailable') return null
-  if (external && props.chain !== 'solana') return null
   if (
-    !external &&
     family !== 'send' &&
-    !(family === 'coffer' && operation === 'swap')
+    props.chain !== (family === 'avalanche' ? 'avalanche' : 'solana')
   )
     return null
+  if (!external && family !== 'send' && !props.summary) return null
 
   const renderControl = () => {
     if (status === 'available' && external)
@@ -70,12 +77,19 @@ export const BuilderCard = (props: Props) => {
     if (status === 'available')
       return (
         <Button
+          disabled={invalid}
           fullWidth
-          onClick={() => openBuilder(cardId)}
+          onClick={() =>
+            swapDraft ? openBuilder(cardId, amount) : openBuilder(cardId)
+          }
           size="sm"
           variant="secondary"
         >
-          {BuilderCopyDictionary.open}
+          {swapAction
+            ? `${swapAction} ${BuilderFamilyDictionary[family]}`
+            : props.summary
+              ? 'Review transaction'
+              : BuilderCopyDictionary.open}
         </Button>
       )
     return null
@@ -89,7 +103,20 @@ export const BuilderCard = (props: Props) => {
       title={builderTitle(family, operation)}
     >
       {status === 'available' && (
-        <BlockNote>{external?.hint ?? BuilderCopyDictionary.hint}</BlockNote>
+        <BlockNote>
+          {props.summary ?? external?.hint ?? BuilderCopyDictionary.hint}
+        </BlockNote>
+      )}
+      {status === 'available' && swapDraft && (
+        <Input
+          aria-invalid={amount !== '' && invalid}
+          aria-label={`${BuilderFamilyDictionary[family]} amount in ${swapDraft.input}`}
+          autoComplete="off"
+          inputMode="decimal"
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder={`Amount in ${swapDraft.input}`}
+          value={amount}
+        />
       )}
     </BlockCard>
   )

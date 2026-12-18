@@ -1,6 +1,8 @@
 import type { Review } from '@/shared/types/review'
 
 export type ReviewStamp = {
+  transaction?: string
+  submit?: boolean
   reviewedAt: number
   blockhash: string | null
   lastValidBlockHeight: number | null
