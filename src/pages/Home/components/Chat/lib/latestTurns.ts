@@ -1,11 +1,11 @@
-import type { ChatEntry } from '../constants'
+import type { AgentMessage } from '../components/MessagePart'
 
 const VISIBLE_TURNS = 3
 
-export const latestTurns = (entries: ChatEntry[]) => {
-  const starts = entries.flatMap((entry, index) =>
-    entry.role === 'user' ? [index] : []
+export const latestTurns = (messages: AgentMessage[]) => {
+  const starts = messages.flatMap((message, index) =>
+    message.role === 'user' ? [index] : []
   )
-  if (starts.length <= VISIBLE_TURNS) return entries
-  return entries.slice(starts[starts.length - VISIBLE_TURNS])
+  if (starts.length <= VISIBLE_TURNS) return messages
+  return messages.slice(starts[starts.length - VISIBLE_TURNS])
 }

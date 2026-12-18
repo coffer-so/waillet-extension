@@ -1,0 +1,23 @@
+.bubble {
+  max-width: 85%;
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.user {
+  align-self: flex-end;
+  color: var(--text-on-accent);
+  background: var(--accent-primary);
+}
+
+.agent {
+  align-self: flex-start;
+  color: var(--text-color);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}

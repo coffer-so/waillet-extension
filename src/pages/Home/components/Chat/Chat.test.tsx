@@ -16,10 +16,8 @@ import type {
 import { useSession } from '@/providers/SessionProvider'
 import type { SessionContextValue } from '@/providers/SessionProvider'
 import { QuotaError } from '@/shared/api/queries/chat'
-import {
-  useChatMutation,
-  useResetChatMutation,
-} from '@/shared/api/queries/chat/hooks'
+import type { SendChatParams } from '@/shared/api/queries/chat'
+import { sendChatMessage } from '@/shared/api/queries/chat/sendChatMessage'
 import { getChainAdapter } from '@/shared/chains'
 import { verifyTransferPlan } from '@/shared/chains/solana/transferPlan'
 import { LockedError } from '@/shared/lib/errors'
@@ -42,9 +40,8 @@ vi.mock('@/shared/lib/session/assertUnlocked', () => ({
 }))
 vi.mock('@/providers/SessionProvider', () => ({ useSession: vi.fn() }))
 vi.mock('@/providers/NetworkProvider', () => ({ useNetwork: vi.fn() }))
-vi.mock('@/shared/api/queries/chat/hooks', () => ({
-  useChatMutation: vi.fn(),
-  useResetChatMutation: vi.fn(),
+vi.mock('@/shared/api/queries/chat/sendChatMessage', () => ({
+  sendChatMessage: vi.fn(),
 }))
 
 const pool = '0x794a61358D6845594F94dc1DB02A252b5b4814aD'
@@ -131,8 +128,9 @@ const setup = (
     createWallet: vi.fn(async () => {}),
     resetWallet: vi.fn(async () => {}),
   }
-  const send = vi.fn(async (): Promise<ChatReply> => reply())
-  const reset = vi.fn(async () => ({ session: 'chat-2' }))
+  const send = vi.fn(async (_params: SendChatParams): Promise<ChatReply> =>
+    reply()
+  )
   const adapters = {
     solana: createFakeAdapter('solana', options.adapter),
     avalanche: createFakeAdapter('avalanche', {
@@ -148,18 +146,7 @@ const setup = (
   vi.mocked(getChainAdapter).mockImplementation((id) => adapters[id])
   vi.mocked(useNetwork).mockReturnValue(network)
   vi.mocked(useSession).mockReturnValue(session)
-  vi.mocked(useChatMutation).mockReturnValue({
-    data: null,
-    loading: false,
-    error: null,
-    send,
-  })
-  vi.mocked(useResetChatMutation).mockReturnValue({
-    data: null,
-    loading: false,
-    error: null,
-    reset,
-  })
+  vi.mocked(sendChatMessage).mockImplementation((_deps, params) => send(params))
   vi.mocked(verifyTransferPlan).mockReturnValue(planRequest)
   const agent = createAgent(options.agent)
   const client = new QueryClient({
@@ -178,7 +165,7 @@ const setup = (
   render(<Chat />, { wrapper: Wrapper })
   const switchChain = (next: ChainId) =>
     act(() => listeners.forEach((listener) => listener(next)))
-  return { send, reset, review, buildAction, agent, session, switchChain }
+  return { send, review, buildAction, agent, session, switchChain }
 }
 
 const ask = async (message: string) => {
@@ -404,5 +391,89 @@ describe('Chat', () => {
 
     expect(await screen.findByLabelText('Password')).toBeInTheDocument()
     expect(screen.queryByText(ChatCopyDictionary.confirmed)).toBeNull()
+  })
+
+  it('shows the typing indicator while waiting and streams the whole answer', async () => {
+    let answer: (value: ChatReply) => void = () => {}
+    const { send } = setup()
+    send.mockImplementation(
+      () =>
+        new Promise<ChatReply>((resolve) => {
+          answer = resolve
+        })
+    )
+
+    await ask('what is my balance')
+
+    expect(
+      screen.getByRole('status', { name: ChatCopyDictionary.typing })
+    ).toBeInTheDocument()
+    const text =
+      'You hold 1.5 SOL and 20 USDC on Solana.\nNothing is staked right now.'
+    await act(async () => answer(reply({ answer: text })))
+
+    await waitFor(() =>
+      expect(screen.getByText(/You hold 1.5 SOL/).textContent).toBe(text)
+    )
+    expect(
+      screen.queryByRole('status', { name: ChatCopyDictionary.typing })
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows a proposal card whose status follows the review to Signed', async () => {
+    const { send, review } = setup({ chain: 'avalanche' })
+    send.mockResolvedValue(reply({ action: 'avalanche' }))
+
+    await ask('aave supply 20 USDC')
+
+    const card = await screen.findByRole('article', { name: 'Supply to Aave' })
+    expect(within(card).getByText('20 USDC')).toBeInTheDocument()
+    expect(within(card).getByText('Awaiting signature')).toBeInTheDocument()
+
+    await userEvent.click(await signButton())
+    await waitFor(() => expect(review.avalanche).toHaveBeenCalledTimes(2))
+    expect(within(card).getByText('Awaiting signature')).toBeInTheDocument()
+
+    await userEvent.click(await signButton())
+    await waitFor(() =>
+      expect(within(card).getByText('Signed')).toBeInTheDocument()
+    )
+    expect(screen.getAllByText(ChatCopyDictionary.confirmed)).toHaveLength(2)
+  })
+
+  it('marks the proposal card Rejected when the review is rejected', async () => {
+    const { send } = setup()
+    send.mockResolvedValue(reply({ plan }))
+
+    await ask('send 0.001 SOL to 6Mu7')
+
+    const card = await screen.findByRole('article', { name: 'Transfer' })
+    expect(within(card).getByText('0.001 SOL')).toBeInTheDocument()
+    expect(within(card).getByText('6Mu7…y1Q8')).toBeInTheDocument()
+    await userEvent.click(
+      await screen.findByRole('button', { name: ReviewCopyDictionary.reject })
+    )
+
+    await waitFor(() =>
+      expect(within(card).getByText('Rejected')).toBeInTheDocument()
+    )
+    expect(
+      await screen.findByText(ChatCopyDictionary.rejected)
+    ).toBeInTheDocument()
+  })
+
+  it('marks the proposal card Cancelled when a chain change discards it', async () => {
+    const { send, switchChain } = setup({ chain: 'avalanche' })
+    send.mockResolvedValue(reply({ action: 'avalanche' }))
+
+    await ask('aave supply 20 USDC')
+    const card = await screen.findByRole('article', { name: 'Supply to Aave' })
+    await screen.findByRole('dialog')
+
+    switchChain('solana')
+
+    await waitFor(() =>
+      expect(within(card).getByText('Cancelled')).toBeInTheDocument()
+    )
   })
 })

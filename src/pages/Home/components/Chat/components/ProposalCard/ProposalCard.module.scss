@@ -1,0 +1,26 @@
+@use 'mixins' as *;
+
+.card {
+  @include surface-card;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  width: 100%;
+  max-width: 85%;
+  padding: var(--space-md) var(--space-lg);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: var(--text-small-lh);
+  color: var(--text-color);
+}

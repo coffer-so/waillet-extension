@@ -1,42 +1,45 @@
-import cn from 'classnames'
-
-import explorerSvg from '@/shared/assets/icons/actions/explorer.svg?raw'
-import { Icon } from '@/shared/ui/Icon'
-
 import { ChatCopyDictionary } from '../../constants'
-import type { ChatEntry } from '../../constants'
+import { MessagePart } from '../MessagePart'
+import type { AgentMessage } from '../MessagePart'
+import { TypingIndicator } from '../TypingIndicator'
 
 import s from './ChatMessages.module.scss'
 
 type Props = {
-  entries: ChatEntry[]
+  messages: AgentMessage[]
+  typing: boolean
+  streaming: boolean
 }
 
 export const ChatMessages = (props: Props) => {
-  const { entries } = props
+  const { messages, typing, streaming } = props
 
-  if (entries.length === 0) {
+  if (messages.length === 0 && !typing) {
     return <p className={s.empty}>{ChatCopyDictionary.empty}</p>
   }
 
   return (
-    <ol aria-live="polite" className={s.list}>
-      {entries.map((entry) => (
-        <li key={entry.id} className={cn(s.entry, s[entry.role])}>
-          <p className={s.text}>{entry.text}</p>
-          {entry.href && (
-            <a
-              className={s.link}
-              href={entry.href}
-              rel="noreferrer"
-              target="_blank"
-            >
-              <span>{ChatCopyDictionary.explorer}</span>
-              <Icon svg={explorerSvg} />
-            </a>
-          )}
+    <ol
+      aria-busy={streaming || undefined}
+      aria-live="polite"
+      className={s.list}
+    >
+      {messages.map((message) => (
+        <li key={message.id} className={s.message}>
+          {message.parts.map((part, index) => (
+            <MessagePart
+              key={'id' in part && part.id ? part.id : `${message.id}-${index}`}
+              part={part}
+              role={message.role}
+            />
+          ))}
         </li>
       ))}
+      {typing && (
+        <li className={s.message}>
+          <TypingIndicator />
+        </li>
+      )}
     </ol>
   )
 }

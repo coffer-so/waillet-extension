@@ -1,0 +1,187 @@
+import { createUIMessageStream, generateId } from 'ai'
+import type {
+  ChatTransport,
+  DataUIPart,
+  UIMessageChunk,
+  UIMessageStreamWriter,
+} from 'ai'
+
+import {
+  ChatConflictError,
+  EmptyMessageError,
+  MessageTooLongError,
+  QuotaError,
+} from '@/shared/api/queries/chat'
+import type { SendChatParams } from '@/shared/api/queries/chat'
+import { LockedError } from '@/shared/lib/errors'
+import type { ChatReply } from '@/shared/types/agent'
+import type { ChainId, EvmAddress } from '@/shared/types/chain'
+
+import type { AgentDataTypes, AgentMessage } from '../components/MessagePart'
+import { ChatCopyDictionary } from '../constants'
+
+export type AgentDataPart = DataUIPart<AgentDataTypes>
+
+export type AgentTurn = {
+  chain: ChainId
+  evmAddress?: EvmAddress
+  extras: (reply: ChatReply) => Promise<AgentDataPart[]>
+}
+
+export type AgentTransportDeps = {
+  send: (params: SendChatParams) => Promise<ChatReply>
+  reducedMotion?: () => boolean
+  delayMs?: number
+}
+
+const STREAM_DELAY_MS = 30
+const WORDS_PER_CHUNK = 2
+const MAX_STEPS = 80
+
+const shownErrors = [
+  ChatConflictError,
+  QuotaError,
+  MessageTooLongError,
+  EmptyMessageError,
+]
+
+export const chatErrorCopy = (error: unknown) =>
+  shownErrors.some((type) => error instanceof type) && error instanceof Error
+    ? error.message
+    : ChatCopyDictionary.unavailable
+
+export const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export const splitIntoChunks = (text: string) => {
+  const words = text.match(/\s*\S+\s*/g) ?? (text ? [text] : [])
+  const size = Math.max(WORDS_PER_CHUNK, Math.ceil(words.length / MAX_STEPS))
+  const chunks: string[] = []
+  for (let index = 0; index < words.length; index += size) {
+    chunks.push(words.slice(index, index + size).join(''))
+  }
+  return chunks
+}
+
+const wait = (ms: number, signal: AbortSignal | undefined) =>
+  new Promise<void>((resolve) => {
+    if (signal?.aborted) {
+      resolve()
+      return
+    }
+    const done = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal?.addEventListener('abort', done)
+  })
+
+const lastUserText = (messages: AgentMessage[]) => {
+  const message = messages.findLast((item) => item.role === 'user')
+  if (!message) return ''
+  return message.parts
+    .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+    .join('')
+}
+
+export const toTurn = (metadata: unknown): AgentTurn => {
+  if (
+    typeof metadata === 'object' &&
+    metadata !== null &&
+    'chain' in metadata &&
+    'extras' in metadata
+  ) {
+    return metadata as AgentTurn
+  }
+  throw new Error('The chat turn has no wallet context')
+}
+
+export const noticePart = (text: string): AgentDataPart => ({
+  type: 'data-notice',
+  data: { text, href: null },
+})
+
+type Writer = UIMessageStreamWriter<AgentMessage>
+
+export const createAgentTransport = (
+  deps: AgentTransportDeps
+): ChatTransport<AgentMessage> => {
+  const {
+    send,
+    reducedMotion = prefersReducedMotion,
+    delayMs = STREAM_DELAY_MS,
+  } = deps
+
+  const writeText = async (
+    writer: Writer,
+    text: string,
+    signal: AbortSignal | undefined
+  ) => {
+    if (text === '') return
+    const id = generateId()
+    writer.write({ type: 'text-start', id })
+    if (reducedMotion()) {
+      writer.write({ type: 'text-delta', id, delta: text })
+    } else {
+      const chunks = splitIntoChunks(text)
+      for (const [index, delta] of chunks.entries()) {
+        if (signal?.aborted) break
+        if (index > 0) await wait(delayMs, signal)
+        writer.write({ type: 'text-delta', id, delta })
+      }
+    }
+    writer.write({ type: 'text-end', id })
+  }
+
+  const streamOf = (
+    run: (writer: Writer) => Promise<void> | void
+  ): ReadableStream<UIMessageChunk> =>
+    createUIMessageStream<AgentMessage>({
+      execute: async ({ writer }) => {
+        writer.write({ type: 'start' })
+        await run(writer)
+        writer.write({ type: 'finish' })
+      },
+      onError: chatErrorCopy,
+    })
+
+  const sendMessages: ChatTransport<AgentMessage>['sendMessages'] = async (
+    options
+  ) => {
+    const { messages, abortSignal, metadata } = options
+    const message = lastUserText(messages)
+    const turn = toTurn(metadata)
+    let reply: ChatReply
+    try {
+      reply = await send({
+        message,
+        chain: turn.chain,
+        evmAddress: turn.evmAddress,
+      })
+    } catch (error) {
+      if (error instanceof LockedError) throw error
+      return streamOf((writer) =>
+        writer.write(noticePart(chatErrorCopy(error)))
+      )
+    }
+    const extras = turn
+      .extras(reply)
+      .catch((): AgentDataPart[] => [
+        noticePart(ChatCopyDictionary.buildFailed),
+      ])
+    return streamOf(async (writer) => {
+      await writeText(writer, reply.answer, abortSignal)
+      if (abortSignal?.aborted) return
+      for (const part of await extras) writer.write(part)
+    })
+  }
+
+  return {
+    sendMessages,
+    reconnectToStream: async () => null,
+  }
+}
