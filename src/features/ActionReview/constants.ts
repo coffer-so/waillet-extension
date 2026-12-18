@@ -38,6 +38,11 @@ export const ReasonDictionary = {
   withdrawAll: 'This withdraws the whole position.',
   unknownFunction: 'The contract function is not known.',
   unknownContract: 'The contract is not known.',
+  ownershipChange: 'This hands control of your account to someone else.',
+  multipleRecipients: 'Funds go to more than one recipient.',
+  feePayerNotWallet: 'Another account pays the fee for this transaction.',
+  blockhashExpired:
+    'This transaction has expired. Ask the site to create it again.',
 } as const satisfies Record<string, string>
 
 export const ReviewCopyDictionary = {
