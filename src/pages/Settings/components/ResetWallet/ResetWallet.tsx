@@ -8,7 +8,8 @@ import { useModal } from '@/providers/ModalProvider'
 import { useSession } from '@/providers/SessionProvider'
 import { AppRoutes } from '@/shared/constants/routes'
 import { Button } from '@/shared/ui/Button'
-import { Panel } from '@/shared/ui/Panel'
+
+import { SettingsSection } from '../SettingsSection'
 
 import { ResetWalletModal } from './components/ResetWalletModal'
 import { ResetWalletCopyDictionary } from './lib/ResetWalletCopyDictionary'
@@ -29,16 +30,17 @@ export const ResetWallet = () => {
   }, [resetWallet, logout, queryClient, navigate])
 
   return (
-    <Panel title={ResetWalletCopyDictionary.title}>
+    <SettingsSection title={ResetWalletCopyDictionary.title}>
       <div className={s.body}>
         <p className={s.description}>{ResetWalletCopyDictionary.description}</p>
         <Button
+          fullWidth
           onClick={() => openModal(ResetWalletModal, { onConfirm })}
           variant="negative"
         >
           {ResetWalletCopyDictionary.action}
         </Button>
       </div>
-    </Panel>
+    </SettingsSection>
   )
 }

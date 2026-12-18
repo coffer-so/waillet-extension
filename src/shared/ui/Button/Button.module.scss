@@ -101,17 +101,19 @@
 }
 
 .secondary {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  border-color: var(--border-color);
+  background: var(--bg-field);
   color: var(--text-color);
   box-shadow: none;
 
   @include hover(':not(:disabled)') {
-    border-color: var(--accent-border);
-    background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+    border-color: var(--border-hover);
+    background: var(--control-fill-hover);
     color: var(--text-color);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 3px var(--border-strong);
   }
 }
 

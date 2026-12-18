@@ -7,7 +7,7 @@
   padding: 0 var(--space-lg);
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  background: var(--bg-card);
+  background: var(--bg-field);
   color: var(--text-color);
   font-family: var(--font-body);
   font-size: 14px;
@@ -22,7 +22,7 @@
   }
 
   &:focus {
-    border-color: var(--accent-border);
+    border-color: var(--border-strong);
   }
 
   &:disabled {

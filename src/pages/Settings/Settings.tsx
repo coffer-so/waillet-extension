@@ -5,11 +5,11 @@ import { AppRoutes } from '@/shared/constants/routes'
 import { useTheme } from '@/shared/hooks/useTheme'
 import { Icon } from '@/shared/ui/Icon'
 import { IconActionButton } from '@/shared/ui/IconActionButton'
-import { Panel } from '@/shared/ui/Panel'
 import { Switch } from '@/shared/ui/Switch'
 
 import { ConnectedSites } from './components/ConnectedSites'
 import { ResetWallet } from './components/ResetWallet'
+import { SettingsSection } from './components/SettingsSection'
 import s from './Settings.module.scss'
 
 const SettingsCopyDictionary = {
@@ -34,7 +34,7 @@ export const Settings = () => {
         <h1 className={s.title}>{SettingsCopyDictionary.title}</h1>
       </header>
       <main className={s.sections}>
-        <Panel title={SettingsCopyDictionary.appearance}>
+        <SettingsSection title={SettingsCopyDictionary.appearance}>
           <div className={s.row}>
             <span className={s.rowLabel}>
               {SettingsCopyDictionary.darkTheme}
@@ -45,7 +45,7 @@ export const Settings = () => {
               onChange={(checked) => setTheme(checked ? 'dark' : 'light')}
             />
           </div>
-        </Panel>
+        </SettingsSection>
         <ConnectedSites />
         <ResetWallet />
       </main>

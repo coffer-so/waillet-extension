@@ -47,7 +47,7 @@
   }
 
   &:focus-visible {
-    border-color: var(--accent-border);
+    border-color: var(--border-strong);
     outline: none;
   }
 
@@ -83,7 +83,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--accent-border);
+    outline: 2px solid var(--border-strong);
     outline-offset: 2px;
   }
 }
@@ -107,7 +107,7 @@
 }
 
 @mixin input-base {
-  background: var(--bg-input);
+  background: var(--bg-field);
   border: 1px solid var(--border-color);
   border-radius: $radius-md;
   color: var(--text-color);
@@ -122,9 +122,7 @@
   }
 
   &:focus {
-    border-color: var(--border-accent);
-    box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--accent-primary) 8%, transparent);
+    border-color: var(--border-strong);
   }
 
   &:disabled {
