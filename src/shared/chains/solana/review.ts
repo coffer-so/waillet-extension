@@ -7,8 +7,11 @@ import type { Effect, WarningCode } from '@/shared/types/review'
 
 import {
   KNOWN_PROGRAM_IDS,
+  SYSTEM_PROGRAM_ID,
+  SystemInstructionIndex,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_IDS,
+  TokenInstructionIndex,
   TokenLayout,
   U64_MAX,
 } from './constants'
@@ -58,6 +61,8 @@ const decodeTokenAccount = (
   }
   const view = viewOf(data)
   const hasDelegate = view.getUint32(TokenLayout.delegateOption, true) === 1
+  const hasCloseAuthority =
+    view.getUint32(TokenLayout.closeAuthorityOption, true) === 1
   return {
     mint: readKey(data, TokenLayout.mint),
     owner: readKey(data, TokenLayout.owner),
@@ -66,6 +71,9 @@ const decodeTokenAccount = (
     delegatedAmount: hasDelegate
       ? view.getBigUint64(TokenLayout.delegatedAmount, true)
       : 0n,
+    closeAuthority: hasCloseAuthority
+      ? readKey(data, TokenLayout.closeAuthority)
+      : null,
   }
 }
 
@@ -159,6 +167,82 @@ const solDelta = (changes: AccountChange[], owner: string) => {
   return (change?.post?.lamports ?? 0n) - (change?.pre?.lamports ?? 0n)
 }
 
+const tokenOwnershipChanged = (change: TokenChange, owner: string) => {
+  const { pre, post } = change
+  if (!post) {
+    return false
+  }
+  if (pre?.owner === owner && post.owner !== owner) {
+    return true
+  }
+  return (
+    post.closeAuthority !== null &&
+    post.closeAuthority !== owner &&
+    post.closeAuthority !== (pre?.closeAuthority ?? null)
+  )
+}
+
+const walletOwnershipChanged = (changes: AccountChange[], owner: string) => {
+  const change = changes.find((entry) => entry.address === owner)
+  const before = change?.pre?.owner ?? SYSTEM_PROGRAM_ID.toBase58()
+  const after = change?.post?.owner ?? before
+  const allocated =
+    (change?.post?.data.length ?? 0) > (change?.pre?.data.length ?? 0)
+  return before !== after || allocated
+}
+
+const destinationPosition = (programId: string, data: Uint8Array) => {
+  if (programId === SYSTEM_PROGRAM_ID.toBase58() && data.length >= 4) {
+    const index = viewOf(data).getUint32(0, true)
+    if (index === SystemInstructionIndex.transfer) {
+      return 1
+    }
+    return index === SystemInstructionIndex.transferWithSeed ? 2 : null
+  }
+  if (!TOKEN_PROGRAM_IDS.has(programId)) {
+    return null
+  }
+  if (data[0] === TokenInstructionIndex.transfer) {
+    return 1
+  }
+  return data[0] === TokenInstructionIndex.transferChecked ? 2 : null
+}
+
+const recipientOf = (destination: string, changes: AccountChange[]) => {
+  const change = changes.find((entry) => entry.address === destination)
+  const account =
+    decodeTokenAccount(change?.post ?? null) ??
+    decodeTokenAccount(change?.pre ?? null)
+  return account?.owner ?? destination
+}
+
+const recipientsOf = (
+  message: VersionedMessage,
+  keys: string[],
+  changes: AccountChange[],
+  owner: string
+) => {
+  const recipients: string[] = []
+  for (const instruction of message.compiledInstructions) {
+    const programId = keys[instruction.programIdIndex]
+    const position =
+      programId === undefined
+        ? null
+        : destinationPosition(programId, instruction.data)
+    const keyIndex =
+      position === null ? undefined : instruction.accountKeyIndexes[position]
+    const destination = keyIndex === undefined ? undefined : keys[keyIndex]
+    if (destination === undefined) {
+      continue
+    }
+    const recipient = recipientOf(destination, changes)
+    if (recipient !== owner && !recipients.includes(recipient)) {
+      recipients.push(recipient)
+    }
+  }
+  return recipients
+}
+
 const isNewApproval = (change: TokenChange) => {
   const { pre, post } = change
   if (!post?.delegate || post.delegatedAmount === 0n) {
@@ -182,17 +266,42 @@ export const reviewSolanaTransaction = async (
   const warnings: WarningCode[] = hasUnknownProgram(message)
     ? ['unknownProgram']
     : []
-  const ownerPaysFee = message.staticAccountKeys[0]?.toBase58() === owner
+  const refuse = (reason: string): SolanaTransactionReview => ({
+    status: 'wouldFail',
+    effects: [],
+    warnings,
+    fee: null,
+    counterparty: null,
+    undeterminedReason: reason,
+    blockhash,
+  })
+
+  if (message.staticAccountKeys[0]?.toBase58() !== owner) {
+    return refuse('feePayerNotWallet')
+  }
+  const { value: blockhashValid } = await connection.isBlockhashValid(
+    blockhash,
+    { commitment: 'confirmed' }
+  )
+  if (!blockhashValid) {
+    return refuse('blockhashExpired')
+  }
+
   const [simulation, feeLamports] = await Promise.all([
     simulateSolanaTransaction(connection, transaction, owner),
     readFee(connection, message),
   ])
-  const ownerFee = ownerPaysFee ? feeLamports : null
   const fee: TokenBalance | null =
-    ownerFee === null
+    feeLamports === null
       ? null
-      : { ...ChainDictionary.solana.nativeToken, raw: ownerFee }
-  const base = { effects: [], fee, blockhash, undeterminedReason: null }
+      : { ...ChainDictionary.solana.nativeToken, raw: feeLamports }
+  const base = {
+    effects: [],
+    fee,
+    blockhash,
+    counterparty: null,
+    undeterminedReason: null,
+  }
 
   if (simulation.status === 'undetermined') {
     return {
@@ -211,6 +320,17 @@ export const reviewSolanaTransaction = async (
   }
 
   const tokenChanges = ownedTokenChanges(simulation.changes, owner)
+  if (
+    walletOwnershipChanged(simulation.changes, owner) ||
+    tokenChanges.some((change) => tokenOwnershipChanged(change, owner))
+  ) {
+    return {
+      ...base,
+      status: 'wouldFail',
+      warnings,
+      undeterminedReason: 'ownershipChange',
+    }
+  }
   const mints = await readMints(connection, [
     ...new Set(tokenChanges.map((change) => change.mint)),
   ])
@@ -224,7 +344,7 @@ export const reviewSolanaTransaction = async (
   }
 
   const effects: Effect[] = []
-  const lamports = solDelta(simulation.changes, owner) + (ownerFee ?? 0n)
+  const lamports = solDelta(simulation.changes, owner) + (feeLamports ?? 0n)
   if (lamports !== 0n) {
     effects.push({
       type: 'balance',
@@ -270,5 +390,19 @@ export const reviewSolanaTransaction = async (
     warnings.push('transferHook')
   }
 
-  return { ...base, status: 'ok', effects, warnings }
+  const recipients = recipientsOf(
+    message,
+    simulation.keys,
+    simulation.changes,
+    owner
+  )
+  const multiple = recipients.length > 1
+  return {
+    ...base,
+    status: multiple ? 'undetermined' : 'ok',
+    effects,
+    warnings,
+    counterparty: recipients[0] ?? null,
+    undeterminedReason: multiple ? 'multipleRecipients' : null,
+  }
 }

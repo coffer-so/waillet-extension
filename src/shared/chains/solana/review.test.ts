@@ -64,6 +64,9 @@ const setup = (pre: State, post: State, err: unknown = null) => {
       context: { slot: 1 },
       value: FEE,
     }),
+    isBlockhashValid: vi
+      .fn()
+      .mockResolvedValue({ context: { slot: 1 }, value: true }),
     getAddressLookupTable: vi.fn().mockResolvedValue({
       context: { slot: 1 },
       value: null,
@@ -152,6 +155,7 @@ describe('reviewSolanaTransaction', () => {
       warnings: [],
       fee: { ...solRef, raw: 5_000n },
       undeterminedReason: null,
+      counterparty: recipient,
       blockhash: FIXED_BLOCKHASH,
     })
     expect(mock.simulateTransaction).toHaveBeenCalledWith(
@@ -369,6 +373,432 @@ describe('reviewSolanaTransaction', () => {
     expect(review.status).toBe('undetermined')
     expect(review.undeterminedReason).toBe('lookupTableUnavailable')
     expect(review.effects).toEqual([])
+    expect(mock.simulateTransaction).not.toHaveBeenCalled()
+  })
+})
+
+const attacker = fixtureAddress(30)
+const recipientUsdc = fixtureAddress(31)
+const recipientOwner = fixtureAddress(32)
+const secondRecipient = fixtureAddress(33)
+const ownerWsol = fixtureAddress(34)
+
+const writable = (address: string) => ({
+  pubkey: new PublicKey(address),
+  isSigner: false,
+  isWritable: true,
+})
+
+const ownerSigner = {
+  pubkey: new PublicKey(owner),
+  isSigner: true,
+  isWritable: true,
+}
+
+const setAccountOwner = () =>
+  buildTransaction(owner, [
+    new TransactionInstruction({
+      programId: TOKEN_PROGRAM_ID,
+      keys: [writable(ownerUsdc), ownerSigner],
+      data: Buffer.from([6, 2, 1, ...new PublicKey(attacker).toBytes()]),
+    }),
+  ])
+
+const transferChecked = (destination: string, amount: bigint) => {
+  const data = Buffer.alloc(10)
+  data[0] = 12
+  data.writeBigUInt64LE(amount, 1)
+  data[9] = 6
+  return new TransactionInstruction({
+    programId: TOKEN_PROGRAM_ID,
+    keys: [
+      writable(ownerUsdc),
+      {
+        pubkey: new PublicKey(SolanaMints.USDC),
+        isSigner: false,
+        isWritable: false,
+      },
+      writable(destination),
+      ownerSigner,
+    ],
+    data,
+  })
+}
+
+const tokenAccountOf = (holder: string, amount: bigint) =>
+  accountInfo(
+    2_039_280,
+    encodeTokenAccount({ mint: SolanaMints.USDC, owner: holder, amount })
+  )
+
+describe('reviewSolanaTransaction ownership changes', () => {
+  it('refuses an SPL SetAuthority that hands the token account to someone else', async () => {
+    const { connection } = setup(
+      {
+        [owner]: wallet(1_000_000_000),
+        [ownerUsdc]: usdcAccount(10_000_000n),
+        [SolanaMints.USDC]: usdcMint,
+      },
+      {
+        [owner]: wallet(1_000_000_000 - FEE),
+        [ownerUsdc]: tokenAccountOf(attacker, 10_000_000n),
+      }
+    )
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(setAccountOwner()),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('wouldFail')
+    expect(review.undeterminedReason).toBe('ownershipChange')
+    expect(review.effects).toEqual([])
+  })
+
+  it('refuses a new close authority on an owned token account', async () => {
+    const { connection } = setup(
+      {
+        [owner]: wallet(1_000_000_000),
+        [ownerUsdc]: usdcAccount(10_000_000n),
+        [SolanaMints.USDC]: usdcMint,
+      },
+      {
+        [owner]: wallet(1_000_000_000 - FEE),
+        [ownerUsdc]: accountInfo(
+          2_039_280,
+          encodeTokenAccount({
+            mint: SolanaMints.USDC,
+            owner,
+            amount: 10_000_000n,
+            closeAuthority: attacker,
+          })
+        ),
+      }
+    )
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(setAccountOwner()),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('wouldFail')
+    expect(review.undeterminedReason).toBe('ownershipChange')
+  })
+
+  it('refuses a System assign of the wallet account', async () => {
+    const { connection } = setup(
+      { [owner]: wallet(1_000_000_000) },
+      {
+        [owner]: accountInfo(
+          1_000_000_000 - FEE,
+          new Uint8Array(0),
+          new PublicKey(attacker)
+        ),
+      }
+    )
+    const transaction = buildTransaction(owner, [
+      SystemProgram.assign({
+        accountPubkey: new PublicKey(owner),
+        programId: new PublicKey(attacker),
+      }),
+    ])
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(transaction),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('wouldFail')
+    expect(review.undeterminedReason).toBe('ownershipChange')
+    expect(review.effects).toEqual([])
+  })
+
+  it('refuses space allocated on the wallet account', async () => {
+    const { connection } = setup(
+      { [owner]: wallet(1_000_000_000) },
+      {
+        [owner]: accountInfo(
+          1_000_000_000 - FEE,
+          new Uint8Array(64),
+          SYSTEM_PROGRAM_ID
+        ),
+      }
+    )
+    const transaction = buildTransaction(owner, [
+      SystemProgram.allocate({
+        accountPubkey: new PublicKey(owner),
+        space: 64,
+      }),
+    ])
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(transaction),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('wouldFail')
+    expect(review.undeterminedReason).toBe('ownershipChange')
+  })
+})
+
+describe('reviewSolanaTransaction counterparty', () => {
+  it('names the owner of the destination token account', async () => {
+    const { connection } = setup(
+      {
+        [owner]: wallet(1_000_000_000),
+        [ownerUsdc]: usdcAccount(10_000_000n),
+        [recipientUsdc]: tokenAccountOf(recipientOwner, 0n),
+        [SolanaMints.USDC]: usdcMint,
+      },
+      {
+        [owner]: wallet(1_000_000_000 - FEE),
+        [ownerUsdc]: usdcAccount(7_000_000n),
+        [recipientUsdc]: tokenAccountOf(recipientOwner, 3_000_000n),
+      }
+    )
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(
+        buildTransaction(owner, [transferChecked(recipientUsdc, 3_000_000n)])
+      ),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('ok')
+    expect(review.counterparty).toBe(recipientOwner)
+  })
+
+  it('falls back to the destination token account address', async () => {
+    const { connection } = setup(
+      {
+        [owner]: wallet(1_000_000_000),
+        [ownerUsdc]: usdcAccount(10_000_000n),
+        [SolanaMints.USDC]: usdcMint,
+      },
+      {
+        [owner]: wallet(1_000_000_000 - FEE),
+        [ownerUsdc]: usdcAccount(7_000_000n),
+      }
+    )
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(
+        buildTransaction(owner, [transferChecked(recipientUsdc, 3_000_000n)])
+      ),
+      owner,
+      connection
+    )
+
+    expect(review.counterparty).toBe(recipientUsdc)
+  })
+
+  it('reads the recipient of an SPL Transfer', async () => {
+    const data = Buffer.alloc(9)
+    data[0] = 3
+    data.writeBigUInt64LE(1_000n, 1)
+    const { connection } = setup(
+      {
+        [owner]: wallet(1_000_000_000),
+        [ownerUsdc]: usdcAccount(10_000_000n),
+        [recipientUsdc]: tokenAccountOf(recipientOwner, 0n),
+        [SolanaMints.USDC]: usdcMint,
+      },
+      {
+        [owner]: wallet(1_000_000_000 - FEE),
+        [ownerUsdc]: usdcAccount(9_999_000n),
+        [recipientUsdc]: tokenAccountOf(recipientOwner, 1_000n),
+      }
+    )
+    const transaction = buildTransaction(owner, [
+      new TransactionInstruction({
+        programId: TOKEN_PROGRAM_ID,
+        keys: [writable(ownerUsdc), writable(recipientUsdc), ownerSigner],
+        data,
+      }),
+    ])
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(transaction),
+      owner,
+      connection
+    )
+
+    expect(review.counterparty).toBe(recipientOwner)
+  })
+
+  it('reads the recipient of a System transferWithSeed', async () => {
+    const { connection } = setup(
+      { [owner]: wallet(1_000_000_000) },
+      { [owner]: wallet(1_000_000_000 - FEE) }
+    )
+    const transaction = buildTransaction(owner, [
+      SystemProgram.transfer({
+        fromPubkey: new PublicKey(fixtureAddress(35)),
+        basePubkey: new PublicKey(owner),
+        toPubkey: new PublicKey(recipient),
+        lamports: 1_000,
+        seed: 'seed',
+        programId: SYSTEM_PROGRAM_ID,
+      }),
+    ])
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(transaction),
+      owner,
+      connection
+    )
+
+    expect(review.counterparty).toBe(recipient)
+  })
+
+  it('does not name the wallet when SOL moves into its own token account', async () => {
+    const wsolAccount = (amount: bigint) =>
+      accountInfo(
+        Number(amount) + 2_039_280,
+        encodeTokenAccount({ mint: SolanaMints.wSOL, owner, amount })
+      )
+    const { connection } = setup(
+      {
+        [owner]: wallet(1_000_000_000),
+        [ownerWsol]: wsolAccount(0n),
+        [SolanaMints.wSOL]: accountInfo(1_461_600, encodeMint(9)),
+      },
+      {
+        [owner]: wallet(1_000_000_000 - 1_000 - FEE),
+        [ownerWsol]: wsolAccount(0n),
+      }
+    )
+    const transaction = buildTransaction(owner, [
+      SystemProgram.transfer({
+        fromPubkey: new PublicKey(owner),
+        toPubkey: new PublicKey(ownerWsol),
+        lamports: 1_000,
+      }),
+    ])
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(transaction),
+      owner,
+      connection
+    )
+
+    expect(review.counterparty).toBeNull()
+  })
+
+  it('is undetermined with several distinct recipients and names the first', async () => {
+    const { connection } = setup(
+      { [owner]: wallet(1_000_000_000) },
+      { [owner]: wallet(1_000_000_000 - 2_000 - FEE) }
+    )
+    const transaction = buildTransaction(owner, [
+      SystemProgram.transfer({
+        fromPubkey: new PublicKey(owner),
+        toPubkey: new PublicKey(recipient),
+        lamports: 1_000,
+      }),
+      SystemProgram.transfer({
+        fromPubkey: new PublicKey(owner),
+        toPubkey: new PublicKey(secondRecipient),
+        lamports: 1_000,
+      }),
+    ])
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(transaction),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('undetermined')
+    expect(review.undeterminedReason).toBe('multipleRecipients')
+    expect(review.counterparty).toBe(recipient)
+    expect(review.effects).toEqual([
+      { type: 'balance', token: solRef, delta: -2_000n },
+    ])
+  })
+
+  it('keeps one recipient paid twice as ok', async () => {
+    const { connection } = setup(
+      { [owner]: wallet(1_000_000_000) },
+      { [owner]: wallet(1_000_000_000 - 2_000 - FEE) }
+    )
+    const transaction = buildTransaction(owner, [
+      SystemProgram.transfer({
+        fromPubkey: new PublicKey(owner),
+        toPubkey: new PublicKey(recipient),
+        lamports: 1_000,
+      }),
+      SystemProgram.transfer({
+        fromPubkey: new PublicKey(owner),
+        toPubkey: new PublicKey(recipient),
+        lamports: 1_000,
+      }),
+    ])
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(transaction),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('ok')
+    expect(review.counterparty).toBe(recipient)
+  })
+})
+
+describe('reviewSolanaTransaction preflight', () => {
+  it('refuses a transaction whose fee payer is not the wallet', async () => {
+    const { mock, connection } = setup(
+      { [owner]: wallet(1_000_000_000) },
+      { [owner]: wallet(1_000_000_000) }
+    )
+    const payer = fixtureAddress(36)
+    const transaction = buildTransaction(payer, [
+      SystemProgram.transfer({
+        fromPubkey: new PublicKey(owner),
+        toPubkey: new PublicKey(recipient),
+        lamports: 1_000,
+      }),
+    ])
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(transaction),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('wouldFail')
+    expect(review.undeterminedReason).toBe('feePayerNotWallet')
+    expect(review.effects).toEqual([])
+    expect(mock.simulateTransaction).not.toHaveBeenCalled()
+  })
+
+  it('refuses a transaction whose blockhash expired', async () => {
+    const { mock, connection } = setup(
+      { [owner]: wallet(1_000_000_000) },
+      { [owner]: wallet(1_000_000_000 - 1_000 - FEE) }
+    )
+    mock.isBlockhashValid?.mockResolvedValue({
+      context: { slot: 1 },
+      value: false,
+    })
+
+    const review = await reviewSolanaTransaction(
+      encodeTransaction(solTransfer(1_000)),
+      owner,
+      connection
+    )
+
+    expect(review.status).toBe('wouldFail')
+    expect(review.undeterminedReason).toBe('blockhashExpired')
+    expect(mock.isBlockhashValid).toHaveBeenCalledWith(FIXED_BLOCKHASH, {
+      commitment: 'confirmed',
+    })
     expect(mock.simulateTransaction).not.toHaveBeenCalled()
   })
 })

@@ -56,6 +56,8 @@ export const TokenLayout = {
   delegate: 76,
   state: 108,
   delegatedAmount: 121,
+  closeAuthorityOption: 129,
+  closeAuthority: 133,
   accountTypeOffset: 165,
   extensionsOffset: 166,
   mintAccountType: 1,
@@ -65,8 +67,14 @@ export const TokenLayout = {
   transferHookExtension: 14,
 } as const
 
-export const SystemInstructionIndex = { transfer: 2 } as const
-export const TokenInstructionIndex = { transferChecked: 12 } as const
+export const SystemInstructionIndex = {
+  transfer: 2,
+  transferWithSeed: 11,
+} as const
+export const TokenInstructionIndex = {
+  transfer: 3,
+  transferChecked: 12,
+} as const
 
 export const U64_MAX = 0xffff_ffff_ffff_ffffn
 export const SEND_TIMEOUT_MS = 30_000
