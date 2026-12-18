@@ -108,9 +108,18 @@ export const getPrices = async (
   ]
   const needsAvax = sources.some(({ source }) => source.kind === 'coingecko')
   const [jupiter, avax] = await Promise.all([
-    mints.length > 0 ? getJupiterPrices(mints) : Promise.resolve({}),
-    needsAvax ? getAvaxPrice() : Promise.resolve(null),
+    mints.length > 0
+      ? getJupiterPrices(mints).catch(() => ({}))
+      : Promise.resolve({}),
+    needsAvax ? getAvaxPrice().catch(() => null) : Promise.resolve(null),
   ])
+  if (
+    Object.keys(jupiter).length === 0 &&
+    avax === null &&
+    sources.length > 0
+  ) {
+    throw new Error('Prices unavailable')
+  }
   const jupiterPrices: Record<string, TokenPrice> = jupiter
   return Object.fromEntries(
     sources.flatMap(({ key, source }) => {

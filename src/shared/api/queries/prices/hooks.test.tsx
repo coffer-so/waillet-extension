@@ -129,6 +129,23 @@ describe('usePricesQuery', () => {
     ).toBeUndefined()
   })
 
+  it('keeps Jupiter prices when CoinGecko fails', async () => {
+    fetchMock.mockImplementation(async (input) =>
+      urlOf(input).includes('coingecko')
+        ? jsonResponse({}, 429)
+        : jsonResponse(jupiterBody)
+    )
+    const { result } = renderPrices([...solanaTokens, ...avalancheTokens])
+
+    await waitFor(() => expect(result.current.data).not.toBeNull())
+    const data = result.current.data ?? {}
+    expect(data[priceKey({ chain: 'solana', id: 'native' })]).toEqual({
+      usd: 150,
+      change24h: 2.5,
+    })
+    expect(data[priceKey({ chain: 'avalanche', id: 'native' })]).toBeUndefined()
+  })
+
   it('reports an error when a price request fails', async () => {
     fetchMock.mockResolvedValue(jsonResponse({}, 500))
     const { result } = renderPrices(solanaTokens)
