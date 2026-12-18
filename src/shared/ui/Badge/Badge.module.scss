@@ -12,8 +12,9 @@
 }
 
 .gold {
-  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
-  color: var(--accent-link);
+  border-color: var(--border-color);
+  background: var(--surface-fill);
+  color: var(--text-secondary);
 }
 
 .positive {

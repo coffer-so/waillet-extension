@@ -13,10 +13,19 @@
   align-items: center;
   border-radius: var(--radius-pill);
   color: inherit;
+  transition:
+    background $transition-fast,
+    border-color $transition-fast,
+    color $transition-fast;
 
   &:focus-visible {
     outline: 2px solid var(--accent-link);
     outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 }
 

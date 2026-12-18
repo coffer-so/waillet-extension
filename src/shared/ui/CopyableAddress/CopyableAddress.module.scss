@@ -5,16 +5,21 @@
   @include button-reset;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   color: var(--text-secondary);
   font-family: var(--font-body);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.45;
+  letter-spacing: -0.01em;
   transition: color $transition-fast;
 
   @include hover {
     color: var(--text-color);
+
+    .icon {
+      color: var(--text-color);
+    }
   }
 
   &:focus-visible {
@@ -25,8 +30,8 @@
 }
 
 .icon {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   color: var(--text-muted);
   transition: color $transition-fast;
 }
@@ -35,6 +40,6 @@
   color: var(--text-emphasis);
 
   .icon {
-    color: var(--accent-link);
+    color: var(--success-color);
   }
 }

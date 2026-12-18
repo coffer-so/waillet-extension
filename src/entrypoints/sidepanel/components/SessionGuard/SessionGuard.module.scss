@@ -3,5 +3,5 @@
 .screen {
   @include center-content;
   min-height: 100dvh;
-  color: var(--accent-link);
+  color: var(--text-muted);
 }
