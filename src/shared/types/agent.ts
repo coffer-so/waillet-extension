@@ -1,24 +1,8 @@
+import type { SolanaSendPlan, WalletUiReply } from '@/shared/lib/walletUi'
+
 export type ChatFamily = 'coffer' | 'jupiter' | 'kamino' | 'avalanche'
-export type TransferPlan = {
-  id: string
-  network: 'mainnet'
-  sender: string
-  recipient: string
-  amount: string
-  decimals: number
-  mint: string | null
-  source: string | null
-  destination: string | null
-  fee: string
-  message: string
-  lastValidBlockHeight: number
-}
-export type ChatReply = {
-  session: string
-  answer: string
-  plan: TransferPlan | null
-  action: ChatFamily | null
-}
+export type TransferPlan = SolanaSendPlan
+export type ChatReply = WalletUiReply
 export type LoginReply = {
   token: string
   session: string

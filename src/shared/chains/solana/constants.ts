@@ -63,6 +63,7 @@ export const TokenLayout = {
   mintAccountType: 1,
   tokenAccountType: 2,
   mintDecimals: 44,
+  mintIsInitialized: 45,
   mintMinSize: 82,
   transferHookExtension: 14,
 } as const
@@ -74,6 +75,19 @@ export const SystemInstructionIndex = {
 export const TokenInstructionIndex = {
   transfer: 3,
   transferChecked: 12,
+} as const
+
+export const AssociatedTokenInstruction = {
+  create: 0,
+  createIdempotent: 1,
+} as const
+
+export const Token2022Extension = {
+  uninitialized: 0,
+  immutableOwner: 7,
+  transferHook: 14,
+  metadataPointer: 18,
+  tokenMetadata: 19,
 } as const
 
 export const U64_MAX = 0xffff_ffff_ffff_ffffn

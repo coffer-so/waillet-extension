@@ -36,6 +36,22 @@ export const ReasonDictionary = {
   supplyForAnotherAccount: 'The deposit goes to another account.',
   withdrawToAnotherAccount: 'The withdrawal goes to another account.',
   withdrawAll: 'This withdraws the whole position.',
+  debtOfAnotherAccount: 'This borrows or repays for another account.',
+  swapToAnotherAccount: 'The swap output goes to another account.',
+  planRentTooLow:
+    'The recipient account is empty and the amount is below its minimum balance.',
+  planMintInvalid: 'The token mint does not match the transfer.',
+  planUnsupportedExtension:
+    'The token uses an extension Waillet does not support.',
+  planAccountMissing: 'A token account in this transfer does not exist.',
+  planAccountInvalid: 'A token account in this transfer is not as expected.',
+  planAccountFrozen: 'A token account in this transfer is frozen.',
+  planBalanceTooLow: 'The balance is too low for this transaction.',
+  planRecipientInvalid: 'The recipient account cannot receive this token.',
+  planRecipientContract: 'The recipient is a contract, not a wallet.',
+  planTokenMissing: 'The token contract was not found.',
+  planDecimalsMismatch: 'The token decimals do not match the transaction.',
+  planAllowanceMissing: 'The swap router is not approved to spend this token.',
   unknownFunction: 'The contract function is not known.',
   unknownContract: 'The contract is not known.',
   ownershipChange: 'This hands control of your account to someone else.',
@@ -77,6 +93,7 @@ export const KnownContractDictionary = {
   [AvalancheAddresses.aavePool]: 'Aave V3 Pool',
   [AvalancheAddresses.USDC]: 'USDC',
   [AvalancheAddresses.WAVAX]: 'WAVAX',
+  [AvalancheAddresses.swapRouter]: 'Uniswap V3 Router',
 } as const satisfies Record<string, string>
 
 export const SignedContentDictionary = {

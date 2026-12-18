@@ -4,6 +4,7 @@ import type { SignRequest } from '@/shared/types/review'
 
 type Props = {
   request: SignRequest
+  beforeSign?: () => Promise<void>
   onReject: () => void
   onComplete: (outcome: ExecuteOutcome) => void
   onDismiss: () => void
@@ -11,7 +12,8 @@ type Props = {
 }
 
 export const ProposalReview = (props: Props) => {
-  const { request, onReject, onComplete, onDismiss, onClose } = props
+  const { request, beforeSign, onReject, onComplete, onDismiss, onClose } =
+    props
 
   const handleClose = () => {
     onDismiss()
@@ -20,6 +22,7 @@ export const ProposalReview = (props: Props) => {
 
   return (
     <ReviewSheet
+      beforeSign={beforeSign}
       onClose={handleClose}
       onComplete={onComplete}
       onReject={onReject}

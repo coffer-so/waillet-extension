@@ -1,9 +1,14 @@
-import type { ChatReply, ResetReply } from '@/shared/types/agent'
+import {
+  parseWalletUiReply,
+  STORAGE_VERSION,
+  WALLET_UI_VERSION,
+} from '@/shared/lib/walletUi'
+import type { ResetReply } from '@/shared/types/agent'
 
 import { agentApi, AgentApiError } from '../../instances/agent'
 import { ApiRoutes } from '../../routes'
 
-import type { ChatMessageParams } from './types'
+import type { ChatMessageParams, WalletOpenParams } from './types'
 
 export type * from './types'
 
@@ -25,8 +30,13 @@ export class ChatConflictError extends Error {
 
 export class QuotaError extends Error {
   override name = 'QuotaError'
-  constructor(message: string = ChatErrorDictionary.quota) {
+  readonly retryAfterMs: number | null
+  constructor(
+    message: string = ChatErrorDictionary.quota,
+    retryAfterMs: number | null = null
+  ) {
     super(message)
+    this.retryAfterMs = retryAfterMs
   }
 }
 
@@ -49,26 +59,46 @@ const toChatError = (error: unknown) => {
     return new ChatConflictError()
   }
   if (error instanceof AgentApiError && error.status === 429) {
-    return new QuotaError()
+    return new QuotaError(ChatErrorDictionary.quota, error.retryAfterMs)
   }
   return error
 }
 
+const postChat = async (body: object) => {
+  try {
+    const { data } = await agentApi.post<unknown>(ApiRoutes.chat, body)
+    return data
+  } catch (error) {
+    throw toChatError(error)
+  }
+}
+
 export const createChatMessage = async (params: ChatMessageParams) => {
-  const { session, chain, evm_address } = params
+  const { session, chain, account, evm_address } = params
   const message = params.message.trim()
   if (message.length === 0) throw new EmptyMessageError()
   if (message.length > MAX_MESSAGE_LENGTH) throw new MessageTooLongError()
   const body =
     chain === 'avalanche'
-      ? { session, message, chain, evm_address }
-      : { session, message, chain }
-  try {
-    const { data } = await agentApi.post<ChatReply>(ApiRoutes.chat, body)
-    return data
-  } catch (error) {
-    throw toChatError(error)
+      ? { session, message, chain, evm_address, uiVersion: WALLET_UI_VERSION }
+      : { session, message, chain, uiVersion: WALLET_UI_VERSION }
+  const data = await postChat(body)
+  return parseWalletUiReply(data, { session, chain, account, kind: 'message' })
+}
+
+export const createWalletOpen = async (params: WalletOpenParams) => {
+  const { session, chain, account, locale } = params
+  const base = {
+    event: 'wallet_open',
+    session,
+    uiVersion: WALLET_UI_VERSION,
+    storageVersion: STORAGE_VERSION,
+    chain,
+    locale,
   }
+  const body = chain === 'avalanche' ? { ...base, evm_address: account } : base
+  const data = await postChat(body)
+  return parseWalletUiReply(data, { session, chain, account, kind: 'open' })
 }
 
 export const createReset = async () => {

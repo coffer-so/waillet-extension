@@ -38,8 +38,35 @@ export type PoolCall =
       referralCode: number
     }
   | { kind: 'aave.withdraw'; asset: EvmAddress; amount: bigint; to: EvmAddress }
+  | {
+      kind: 'aave.borrow'
+      asset: EvmAddress
+      amount: bigint
+      interestRateMode: bigint
+      referralCode: number
+      onBehalfOf: EvmAddress
+    }
+  | {
+      kind: 'aave.repay'
+      asset: EvmAddress
+      amount: bigint
+      interestRateMode: bigint
+      onBehalfOf: EvmAddress
+    }
 
-export type DecodedCall = TokenCall | PoolCall
+export type SwapCall = {
+  kind: 'uniswap.exactInputSingle'
+  deadline: bigint
+  tokenIn: EvmAddress
+  tokenOut: EvmAddress
+  fee: number
+  recipient: EvmAddress
+  amountIn: bigint
+  amountOutMinimum: bigint
+  sqrtPriceLimitX96: bigint
+}
+
+export type DecodedCall = TokenCall | PoolCall | SwapCall
 
 export type TransactionStamp = {
   kind: 'transaction'

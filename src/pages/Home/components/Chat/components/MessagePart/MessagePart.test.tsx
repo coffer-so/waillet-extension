@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 
 import { MessagePart } from './MessagePart'
 import { PartRegistry } from './partRegistry'
@@ -14,30 +14,6 @@ describe('MessagePart', () => {
     const text = screen.getByText(/Line one/)
     expect(text.textContent).toBe('Line one\n**not bold**')
     expect(text.querySelector('strong')).toBeNull()
-  })
-
-  it('renders a proposal card through the registry with its status', () => {
-    render(
-      <MessagePart
-        part={{
-          type: 'data-proposal',
-          id: 'proposal-1',
-          data: {
-            kind: 'transfer',
-            amount: '0.1',
-            token: 'SOL',
-            recipient: '6Mu7kxw2hJgnHTXp8wnT8Tt6CsqPoFG7Ua2v3XmTy1Q8',
-            receive: null,
-            status: 'rejected',
-          },
-        }}
-        role="assistant"
-      />
-    )
-    const card = screen.getByRole('article', { name: 'Transfer' })
-    expect(within(card).getByText('0.1 SOL')).toBeInTheDocument()
-    expect(within(card).getByText('6Mu7…y1Q8')).toBeInTheDocument()
-    expect(within(card).getByText('Rejected')).toBeInTheDocument()
   })
 
   it('renders a notice with its explorer link', () => {
@@ -69,6 +45,16 @@ describe('MessagePart', () => {
       />
     )
     expect(container).toBeEmptyDOMElement()
-    expect(Object.keys(PartRegistry)).toEqual(['proposal', 'notice'])
+    expect(Object.keys(PartRegistry)).toEqual([
+      'notice',
+      'portfolio',
+      'positions',
+      'priceChanges',
+      'opportunities',
+      'quotes',
+      'suggestions',
+      'builder',
+      'transaction',
+    ])
   })
 })

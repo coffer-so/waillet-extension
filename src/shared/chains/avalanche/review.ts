@@ -19,11 +19,12 @@ import {
   UNLIMITED_APPROVAL_FLOOR,
 } from './constants'
 import { decodeCall } from './decode'
+import { checkAvalanchePlan } from './plans'
 import { reviewStamps } from './stamps'
 import { findPinnedToken, resolveToken } from './tokenMetadata'
 import { parseEvmTypedData } from './typedData'
 import type { EvmTypedData } from './typedData'
-import type { DecodedCall, PoolCall, TokenCall } from './types'
+import type { DecodedCall, PoolCall, SwapCall, TokenCall } from './types'
 
 type Assessment = {
   effects: Effect[]
@@ -37,12 +38,6 @@ const approvalAmount = (amount: bigint) =>
 
 const isOptionalQuantity = (value: string | undefined) =>
   value === undefined || isHex(value, { strict: true })
-
-const withdrawReason = (foreign: boolean, withdrawAll: boolean) => {
-  if (foreign) return 'withdrawToAnotherAccount'
-  if (withdrawAll) return 'withdrawAll'
-  return null
-}
 
 const parseQuantity = (value: unknown) => {
   if (typeof value !== 'string' && typeof value !== 'number') return null
@@ -126,6 +121,22 @@ const assessTokenCall = async (
   }
 }
 
+const poolAccountReason = (call: PoolCall, owner: EvmAddress) => {
+  if (call.kind === 'aave.supply')
+    return isAddressEqual(call.onBehalfOf, owner)
+      ? null
+      : 'supplyForAnotherAccount'
+  if (call.kind === 'aave.withdraw')
+    return isAddressEqual(call.to, owner) ? null : 'withdrawToAnotherAccount'
+  return isAddressEqual(call.onBehalfOf, owner) ? null : 'debtOfAnotherAccount'
+}
+
+const poolDelta = (call: PoolCall) => {
+  if (call.kind === 'aave.supply' || call.kind === 'aave.repay')
+    return -call.amount
+  return call.amount
+}
+
 const assessPoolCall = (call: PoolCall, owner: EvmAddress): Assessment => {
   const token = findPinnedToken(call.asset)
   const counterparty = AvalancheAddresses.aavePool
@@ -136,31 +147,63 @@ const assessPoolCall = (call: PoolCall, owner: EvmAddress): Assessment => {
       counterparty,
       undeterminedReason: 'unknownAsset',
     }
-  if (call.kind === 'aave.supply') {
-    const foreign = !isAddressEqual(call.onBehalfOf, owner)
-    return {
-      effects: [{ type: 'balance', token, delta: -call.amount }],
-      warnings: foreign ? ['unknownContract'] : [],
-      counterparty,
-      undeterminedReason: foreign ? 'supplyForAnotherAccount' : null,
-    }
-  }
-  const foreign = !isAddressEqual(call.to, owner)
-  const withdrawAll = call.amount >= UNLIMITED_APPROVAL_FLOOR
+  const accountReason = poolAccountReason(call, owner)
+  const unbounded = call.amount >= UNLIMITED_APPROVAL_FLOOR
+  const boundReason =
+    unbounded && call.kind === 'aave.withdraw' ? 'withdrawAll' : null
   return {
-    effects: withdrawAll
+    effects: unbounded
       ? []
-      : [{ type: 'balance', token, delta: call.amount }],
-    warnings: foreign ? ['unknownContract'] : [],
+      : [{ type: 'balance', token, delta: poolDelta(call) }],
+    warnings: accountReason ? ['unknownContract'] : [],
     counterparty,
-    undeterminedReason: withdrawReason(foreign, withdrawAll),
+    undeterminedReason: accountReason ?? boundReason,
   }
 }
 
-const assessDecoded = (call: DecodedCall, owner: EvmAddress) =>
-  'contract' in call
-    ? assessTokenCall(call, owner)
-    : Promise.resolve(assessPoolCall(call, owner))
+const assessSwapCall = (call: SwapCall, owner: EvmAddress): Assessment => {
+  const tokenIn = findPinnedToken(call.tokenIn)
+  const tokenOut = findPinnedToken(call.tokenOut)
+  const counterparty = AvalancheAddresses.swapRouter
+  if (!tokenIn || !tokenOut)
+    return {
+      effects: [],
+      warnings: ['unknownContract'],
+      counterparty,
+      undeterminedReason: 'unknownAsset',
+    }
+  const foreign = !isAddressEqual(call.recipient, owner)
+  return {
+    effects: [
+      { type: 'balance', token: tokenOut, delta: call.amountOutMinimum },
+    ],
+    warnings: foreign ? ['unknownContract'] : [],
+    counterparty,
+    undeterminedReason: foreign ? 'swapToAnotherAccount' : null,
+  }
+}
+
+const wrappedInputEffect = (call: SwapCall, value: bigint): Effect[] => {
+  const token = findPinnedToken(call.tokenIn)
+  if (!token || value > 0n) return []
+  return [{ type: 'balance', token, delta: -call.amountIn }]
+}
+
+const assessDecoded = async (
+  call: DecodedCall,
+  owner: EvmAddress,
+  value: bigint
+): Promise<Assessment> => {
+  if ('contract' in call) return assessTokenCall(call, owner)
+  if (call.kind === 'uniswap.exactInputSingle') {
+    const assessment = assessSwapCall(call, owner)
+    return {
+      ...assessment,
+      effects: [...wrappedInputEffect(call, value), ...assessment.effects],
+    }
+  }
+  return assessPoolCall(call, owner)
+}
 
 const assessTransaction = async (
   transaction: EvmTransactionRequest,
@@ -180,7 +223,7 @@ const assessTransaction = async (
         counterparty: to,
         undeterminedReason: known ? 'unknownFunction' : 'unknownContract',
       }
-    const assessment = await assessDecoded(decoded, owner)
+    const assessment = await assessDecoded(decoded, owner, value)
     return { ...assessment, effects: [...native, ...assessment.effects] }
   }
   const code = known
@@ -317,14 +360,30 @@ const reviewMessage = (
   }
 }
 
+const refusePlan = (request: SignRequest, reason: string): Review => ({
+  request,
+  status: 'wouldFail',
+  effects: [],
+  warnings: [],
+  fee: null,
+  counterparty: null,
+  undeterminedReason: reason,
+  reviewedAt: Date.now(),
+})
+
 export const reviewEvmRequest = async (
   request: SignRequest,
   owner: string
 ): Promise<Review> => {
   reviewStamps.delete(request)
   if (!isAddress(owner)) throw new Error('Invalid owner')
-  if (request.kind === 'evm.transaction')
+  if (request.kind === 'evm.transaction') {
+    const client = getAvalancheClient()
+    await assertAvalancheMainnet(client)
+    const problem = await checkAvalanchePlan(request, client)
+    if (problem) return refusePlan(request, problem)
     return reviewTransaction(request, request.transaction, owner)
+  }
   if (request.kind === 'evm.typedData')
     return reviewMessage(
       request,

@@ -6,18 +6,16 @@ import type { NoticeData } from '../../constants'
 
 import s from './NoticeLine.module.scss'
 
-type Props = {
-  data: NoticeData
-}
+type Props = NoticeData
 
 export const NoticeLine = (props: Props) => {
-  const { data } = props
+  const { text, href } = props
 
   return (
     <div className={s.notice}>
-      <p className={s.text}>{data.text}</p>
-      {data.href && (
-        <a className={s.link} href={data.href} rel="noreferrer" target="_blank">
+      <p className={s.text}>{text}</p>
+      {href && (
+        <a className={s.link} href={href} rel="noreferrer" target="_blank">
           <span>{ChatCopyDictionary.explorer}</span>
           <Icon svg={explorerSvg} />
         </a>

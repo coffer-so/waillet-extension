@@ -94,6 +94,12 @@ export const AgentProvider = (props: Props) => {
     return runLogin()
   }, [runLogin])
 
+  const reloadLogin = useCallback(() => {
+    generationRef.current += 1
+    pendingRef.current = null
+    return runLogin()
+  }, [runLogin])
+
   const ensureSession = useCallback(async () => {
     await ensureLogin()
     const { session } = stateRef.current
@@ -129,6 +135,7 @@ export const AgentProvider = (props: Props) => {
     () => ({
       ensureLogin,
       ensureSession,
+      reloadLogin,
       session: state.session,
       history: state.history,
       setSession,
@@ -137,6 +144,7 @@ export const AgentProvider = (props: Props) => {
     [
       ensureLogin,
       ensureSession,
+      reloadLogin,
       state.session,
       state.history,
       setSession,

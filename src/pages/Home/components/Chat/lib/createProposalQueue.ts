@@ -3,9 +3,17 @@ import type { ExecuteOutcome } from '@/features/ActionReview'
 import type { Confirmation, SignRequest } from '@/shared/types/review'
 
 import { ChatCopyDictionary } from '../constants'
-import type { ProposalStatus } from '../constants'
+import type { CardStatus } from '../constants'
+
+export class ProposalExpiredError extends Error {
+  override name = 'ProposalExpiredError'
+  constructor() {
+    super(ChatCopyDictionary.expired)
+  }
+}
 
 export type ProposalHandlers = {
+  beforeSign: () => Promise<void>
   onReject: () => void
   onComplete: (outcome: ExecuteOutcome) => void
   onDismiss: () => void
@@ -17,7 +25,13 @@ type QueueDeps = {
   notify: (text: string, href?: string) => void
 }
 
-type StatusListener = (status: ProposalStatus) => void
+type StatusListener = (status: CardStatus) => void
+
+type EnqueueOptions = {
+  onStatus?: StatusListener
+  expiresAtMs?: number
+  now?: () => number
+}
 
 const ConfirmationCopyDictionary = {
   confirmed: ChatCopyDictionary.confirmed,
@@ -29,7 +43,7 @@ const ConfirmationStatusDictionary = {
   confirmed: 'signed',
   failed: 'failed',
   unknown: 'signed',
-} as const satisfies Record<Confirmation, ProposalStatus>
+} as const satisfies Record<Confirmation, CardStatus>
 
 const noop: StatusListener = () => {}
 
@@ -38,34 +52,60 @@ export const createProposalQueue = (deps: QueueDeps) => {
   let queue: SignRequest[] = []
   let open = false
   let generation = 0
+  let run = 0
   let listener: StatusListener | null = null
+  let expiresAt = Number.POSITIVE_INFINITY
+  let clock: () => number = Date.now
 
-  const settle = (status: ProposalStatus) => {
+  const isExpired = () => clock() >= expiresAt
+
+  const settle = (status: CardStatus) => {
     const current = listener
     listener = null
     current?.(status)
   }
 
-  const discard = () => {
-    generation += 1
+  const stop = () => {
+    run += 1
     queue = []
-    settle('cancelled')
     if (!open) return
     open = false
     close()
   }
 
+  const discard = () => {
+    generation += 1
+    settle('cancelled')
+    stop()
+  }
+
+  const expire = () => {
+    settle('expired')
+    stop()
+    notify(ChatCopyDictionary.expired)
+  }
+
   const showNext = () => {
     const request = queue.shift()
     if (!request) return
-    const current = generation
-    const isCurrent = () => current === generation
+    if (isExpired()) {
+      expire()
+      return
+    }
+    const current = run
+    const isCurrent = () => current === run
     open = true
     present(request, {
+      beforeSign: async () => {
+        if (!isCurrent()) throw new ProposalExpiredError()
+        if (!isExpired()) return
+        expire()
+        throw new ProposalExpiredError()
+      },
       onReject: () => {
         if (!isCurrent()) return
         settle('rejected')
-        discard()
+        stop()
         notify(ChatCopyDictionary.rejected)
       },
       onComplete: (outcome) => {
@@ -93,15 +133,24 @@ export const createProposalQueue = (deps: QueueDeps) => {
   const enqueue = (
     requests: SignRequest[],
     startedAt: number,
-    onStatus: StatusListener = noop
+    options: EnqueueOptions = {}
   ) => {
+    const { onStatus = noop, expiresAtMs, now = Date.now } = options
     if (startedAt !== generation || requests.length === 0) {
       onStatus('cancelled')
       return
     }
+    if (now() >= (expiresAtMs ?? Number.POSITIVE_INFINITY)) {
+      onStatus('expired')
+      notify(ChatCopyDictionary.expired)
+      return
+    }
     settle('cancelled')
+    stop()
     queue = [...requests]
     listener = onStatus
+    expiresAt = expiresAtMs ?? Number.POSITIVE_INFINITY
+    clock = now
     showNext()
   }
 

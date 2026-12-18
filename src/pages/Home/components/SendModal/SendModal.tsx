@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import cn from 'classnames'
 
 import { useModal } from '@/providers/ModalProvider'
-import type { ChainId } from '@/shared/types/chain'
+import type { ChainId, TokenBalance } from '@/shared/types/chain'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
 import { InputField } from '@/shared/ui/InputField'
@@ -26,11 +26,22 @@ import {
 } from './lib/sendForm'
 import s from './SendModal.module.scss'
 
+export type SendPrefill = {
+  recipient: string
+  amount: string
+  asset: string
+}
+
 type Props = {
   chain: ChainId
   address: string
+  prefill?: SendPrefill | null
   onClose: () => void
 }
+
+const matchesAsset = (token: TokenBalance, asset: string) =>
+  token.symbol.toUpperCase() === asset.toUpperCase() ||
+  token.id.toLowerCase() === asset.toLowerCase()
 
 const SendModalCopyDictionary = {
   title: 'Send',
@@ -50,13 +61,13 @@ const SendModalCopyDictionary = {
 } as const satisfies Record<string, string>
 
 export const SendModal = (props: Props) => {
-  const { chain, address, onClose } = props
+  const { chain, address, prefill = null, onClose } = props
   const { openModal, closeModal } = useModal()
   const queryClient = useQueryClient()
   const balances = useBalances(chain, address)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [recipient, setRecipient] = useState('')
-  const [amount, setAmount] = useState('')
+  const [recipient, setRecipient] = useState(prefill?.recipient ?? '')
+  const [amount, setAmount] = useState(prefill?.amount ?? '')
   const [building, setBuilding] = useState(false)
   const [buildError, setBuildError] = useState<string | null>(null)
 
@@ -64,8 +75,15 @@ export const SendModal = (props: Props) => {
     balances.data?.status === 'ok'
       ? sendableTokens(chain, balances.data.balances)
       : []
+  const prefilledToken =
+    selectedId === null && prefill
+      ? tokens.find((item) => matchesAsset(item, prefill.asset))
+      : undefined
   const token =
-    tokens.find((item) => item.id === selectedId) ?? tokens[0] ?? null
+    tokens.find((item) => item.id === selectedId) ??
+    prefilledToken ??
+    tokens[0] ??
+    null
 
   const recipientValue = recipient.trim()
   const recipientError =

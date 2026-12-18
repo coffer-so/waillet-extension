@@ -1,4 +1,4 @@
-import axios from 'axios'
+import axios, { AxiosHeaders } from 'axios'
 
 import { Env } from '@/shared/config/env'
 
@@ -20,10 +20,17 @@ export class AuthRequiredError extends Error {
 export class AgentApiError extends Error {
   override name = 'AgentApiError'
   readonly status: number
-  constructor(status: number) {
+  readonly retryAfterMs: number | null
+  constructor(status: number, retryAfterMs: number | null = null) {
     super(`Agent request failed with status ${status}`)
     this.status = status
+    this.retryAfterMs = retryAfterMs
   }
+}
+
+const parseRetryAfter = (value: unknown) => {
+  const seconds = Number(typeof value === 'string' ? value : NaN)
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : null
 }
 
 type ReloginHandler = () => Promise<string>
@@ -64,7 +71,13 @@ agentApi.interceptors.response.use(undefined, async (error: unknown) => {
     throw error
   }
   const { config, response } = error
-  if (response.status !== 401) throw new AgentApiError(response.status)
+  if (response.status !== 401)
+    throw new AgentApiError(
+      response.status,
+      parseRetryAfter(
+        AxiosHeaders.from(response.headers as AxiosHeaders).get('retry-after')
+      )
+    )
   if (config.reloginAttempted || !reloginHandler || isAuthRoute(config.url)) {
     throw new AuthRequiredError()
   }
