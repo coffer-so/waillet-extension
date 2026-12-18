@@ -204,10 +204,9 @@ describe('Home', () => {
 
     await user.click(screen.getByRole('button', { name: 'Tokens' }))
     const dialog = await screen.findByRole('dialog', { name: 'Tokens' })
-    expect(
-      within(dialog).getByRole('tab', { name: 'Avalanche' })
-    ).toHaveAttribute('aria-selected', 'true')
+    expect(within(dialog).queryByRole('tab')).not.toBeInTheDocument()
     expect(await within(dialog).findByText('AVAX')).toBeInTheDocument()
+    expect(within(dialog).queryByText('SOL')).not.toBeInTheDocument()
   })
 
   it('sends a token: validates the form and opens the review sheet', async () => {

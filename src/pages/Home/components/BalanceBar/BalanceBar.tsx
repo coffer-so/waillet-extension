@@ -49,7 +49,7 @@ export const BalanceBar = (props: Props) => {
       disabled: !addresses,
       onClick: () => {
         if (addresses)
-          openModal(TokensModal, { addresses, initialChain: activeChain })
+          openModal(TokensModal, { addresses, chain: activeChain })
       },
     },
     {

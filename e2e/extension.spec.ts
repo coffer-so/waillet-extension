@@ -47,9 +47,6 @@ test('imports the public vector and shows both addresses', async () => {
   await expect(page.getByText('0x98…da94')).toBeVisible()
   await page.getByRole('button', { name: 'Tokens', exact: true }).click()
   const tokens = page.getByRole('dialog', { name: 'Tokens' })
-  await expect(
-    tokens.getByRole('tab', { name: 'Avalanche', selected: true })
-  ).toBeVisible()
   await expect(tokens.getByText('Unavailable').first()).toBeVisible({
     timeout: 20_000,
   })

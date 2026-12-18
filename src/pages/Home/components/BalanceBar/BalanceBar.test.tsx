@@ -13,9 +13,9 @@ import { BalanceBar } from './BalanceBar'
 vi.mock('@/pages/Home/lib/usePortfolio', () => ({ usePortfolio: vi.fn() }))
 
 vi.mock('@/pages/Home/components/TokensModal', () => ({
-  TokensModal: (props: { initialChain: ChainId }) => {
-    const { initialChain } = props
-    return <div role="dialog">{`Tokens modal ${initialChain}`}</div>
+  TokensModal: (props: { chain: ChainId }) => {
+    const { chain } = props
+    return <div role="dialog">{`Tokens modal ${chain}`}</div>
   },
 }))
 
