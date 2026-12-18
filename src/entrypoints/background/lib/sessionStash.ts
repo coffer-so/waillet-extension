@@ -21,7 +21,8 @@ export const createSessionStash = (
   }
 
   const live = () => {
-    if (key && now() - lastActivity <= idleMs) return key
+    const elapsed = now() - lastActivity
+    if (key && elapsed >= 0 && elapsed <= idleMs) return key
     wipe()
     return null
   }

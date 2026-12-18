@@ -14,7 +14,10 @@ const readMnemonic = async () => {
   try {
     const vault = await readVault()
     if (!vault) throw new LockedError()
-    return await decryptWithKey(vault, keyBytes)
+    return await decryptWithKey(vault, keyBytes).catch(async () => {
+      await session.clear()
+      throw new LockedError()
+    })
   } finally {
     keyBytes.fill(0)
   }

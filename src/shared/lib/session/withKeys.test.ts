@@ -35,6 +35,14 @@ describe('withKeys', () => {
     expect(run).not.toHaveBeenCalled()
   })
 
+  it('clears the stash and throws LockedError when the key does not fit the vault', async () => {
+    await writeVault(await lockVault(TEST_MNEMONIC, 'pw'))
+    vi.spyOn(session, 'get').mockResolvedValue(new Array(32).fill(1))
+    const clear = vi.spyOn(session, 'clear').mockResolvedValue()
+    await expect(withKeys(vi.fn())).rejects.toBeInstanceOf(LockedError)
+    expect(clear).toHaveBeenCalledOnce()
+  })
+
   it('passes derived keys to run and zero-fills them after it resolves', async () => {
     await unlocked()
     let seen: DerivedKeys | null = null

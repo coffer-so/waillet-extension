@@ -92,6 +92,14 @@ describe('createSessionStash', () => {
     expect(stash.handle({ op: 'get' })).toEqual({ key: KEY })
   })
 
+  it('treats a clock that moved backwards as expired', () => {
+    const { stash, clock } = setup()
+    clock.set(10_000)
+    stash.handle({ op: 'set', key: KEY })
+    clock.set(5_000)
+    expect(stash.handle({ op: 'get' })).toEqual({ key: null })
+  })
+
   it('honours a custom idle window', () => {
     let time = 0
     const stash = createSessionStash(() => time, 1_000)

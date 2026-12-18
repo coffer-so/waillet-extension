@@ -8,7 +8,7 @@ import type { LockedVault } from './crypto'
 const lockedVaultSchema = z.object({
   version: z.literal(1),
   kdf: z.literal('pbkdf2-sha256'),
-  iterations: z.number().int().positive(),
+  iterations: z.number().int().min(600_000),
   salt: z.string().min(1),
   iv: z.string().min(1),
   ciphertext: z.string().min(1),
