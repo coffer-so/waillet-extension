@@ -20,7 +20,6 @@ type Props = {
 }
 
 const BalancesCopyDictionary = {
-  title: 'Assets',
   loading: 'Loading balances',
   unavailable: 'Unavailable',
   unavailableHint: 'Balances could not be loaded from the network.',
@@ -100,10 +99,5 @@ export const Balances = (props: Props) => {
     )
   }
 
-  return (
-    <section className={s.balances}>
-      <h2 className={s.title}>{BalancesCopyDictionary.title}</h2>
-      {renderContent()}
-    </section>
-  )
+  return <section className={s.balances}>{renderContent()}</section>
 }
