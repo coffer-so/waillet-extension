@@ -1,22 +1,17 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-
 import { ModalProvider } from '@/providers/ModalProvider'
+import { QueryProvider } from '@/providers/QueryProvider'
+import { SessionProvider } from '@/providers/SessionProvider'
 import { Toaster } from '@/shared/ui/Toast'
 
 import { PopupRouter } from './router'
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: false, refetchOnWindowFocus: false },
-    mutations: { retry: false },
-  },
-})
-
 export const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <ModalProvider>
-      <PopupRouter />
-      <Toaster />
-    </ModalProvider>
-  </QueryClientProvider>
+  <QueryProvider>
+    <SessionProvider>
+      <ModalProvider>
+        <PopupRouter />
+        <Toaster />
+      </ModalProvider>
+    </SessionProvider>
+  </QueryProvider>
 )

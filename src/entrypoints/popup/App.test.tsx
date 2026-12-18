@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { render, screen } from '@testing-library/react'
 
 import { useSession } from '@/providers/SessionProvider'
@@ -5,7 +7,10 @@ import { TEST_ADDRESSES } from '@/test-utils/fakes'
 
 import { App } from './App'
 
-vi.mock('@/providers/SessionProvider', () => ({ useSession: vi.fn() }))
+vi.mock('@/providers/SessionProvider', () => ({
+  useSession: vi.fn(),
+  SessionProvider: (props: { children: ReactNode }) => props.children,
+}))
 
 describe('popup App', () => {
   it('routes an unknown hash to the expired notice', async () => {
