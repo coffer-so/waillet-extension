@@ -1,0 +1,81 @@
+import type { SignRequest, WarningCode } from '@/shared/types/review'
+
+export const ReviewTitleDictionary = {
+  'solana.transaction': 'Review transaction',
+  'solana.message': 'Sign message',
+  'solana.signIn': 'Sign in request',
+  'evm.transaction': 'Review transaction',
+  'evm.typedData': 'Sign typed data',
+  'evm.personalSign': 'Sign message',
+} as const satisfies Record<SignRequest['kind'], string>
+
+export const WarningDictionary = {
+  unlimitedApproval: 'This approval lets the spender move all of this token.',
+  permitSignature:
+    'This signature lets the spender move your tokens without another transaction.',
+  unknownProgram: 'This transaction calls a program CWallet does not know.',
+  unknownContract: 'This transaction calls a contract CWallet does not know.',
+  wouldFail: 'This request is expected to fail.',
+  insufficientGas: 'Not enough balance to pay the network fee.',
+  staleReview: 'The review is out of date. Check it again before signing.',
+  transferHook: 'A token here runs its own transfer logic.',
+} as const satisfies Record<WarningCode, string>
+
+export const ReasonDictionary = {
+  lookupTableUnavailable: 'An address lookup table could not be loaded.',
+  simulationAccountsMissing: 'The simulation did not return every account.',
+  mintUnavailable: 'Token details could not be loaded.',
+  signInAddressMismatch: 'The sign-in request names another account.',
+  signInDomainMissing: 'The sign-in request has no domain.',
+  signInDomainMismatch: 'The sign-in domain does not match the site.',
+  signInChainNotAllowed: 'The sign-in request is for another network.',
+  messageIsTransaction: 'This message is a transaction in disguise.',
+  unsupportedRequest: 'This request type is not supported.',
+  unknownAsset: 'The asset of this action is not known.',
+  supplyForAnotherAccount: 'The deposit goes to another account.',
+  withdrawToAnotherAccount: 'The withdrawal goes to another account.',
+  withdrawAll: 'This withdraws the whole position.',
+  unknownFunction: 'The contract function is not known.',
+  unknownContract: 'The contract is not known.',
+} as const satisfies Record<string, string>
+
+export const ReviewCopyDictionary = {
+  sign: 'Sign',
+  reject: 'Reject',
+  done: 'Done',
+  retry: 'Retry',
+  checking: 'Checking request',
+  reviewFailed: 'Could not check this request.',
+  wouldFail: 'This request cannot be signed.',
+  undetermined: 'CWallet could not fully check this request.',
+  understand: 'I understand',
+  youSend: 'You send',
+  youReceive: 'You receive',
+  approve: 'Approve',
+  spender: 'Spender',
+  unlimited: 'Unlimited',
+  networkFee: 'Network fee',
+  network: 'Network',
+  requestedBy: 'Requested by',
+  interactsWith: 'Interacts with',
+  agent: 'CWallet agent',
+  refreshed: 'The review was refreshed. Check it and sign again.',
+  signFailed: 'Signing failed.',
+  locked: 'The wallet locked. Unlock it to sign.',
+  explorer: 'View in explorer',
+} as const satisfies Record<string, string>
+
+export const ExecutionStatusDictionary = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  failed: 'Failed',
+  unknown: 'Signed',
+} as const satisfies Record<string, string>
+
+export const UnlockCopyDictionary = {
+  title: 'Wallet is locked',
+  password: 'Password',
+  unlock: 'Unlock',
+  wrongPassword: 'Wrong password',
+  required: 'Enter your password',
+} as const satisfies Record<string, string>

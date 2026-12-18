@@ -1,0 +1,30 @@
+@use 'mixins' as *;
+
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xl);
+  padding: var(--space-2xl) 0;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: var(--text-small-lh);
+  color: var(--accent-link);
+  text-decoration: none;
+
+  @include hover {
+    text-decoration: underline;
+  }
+}
