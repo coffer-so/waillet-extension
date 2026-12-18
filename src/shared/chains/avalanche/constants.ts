@@ -1,0 +1,91 @@
+import { maxUint256 } from 'viem'
+
+import { AvalancheAddresses, TokenDictionary } from '@/shared/constants/tokens'
+import type { EvmAddress, TokenRef } from '@/shared/types/chain'
+
+import type { Erc20Token } from './types'
+
+export const ERC20_ABI = [
+  {
+    type: 'function',
+    name: 'approve',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
+    name: 'transfer',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'to', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
+    name: 'balanceOf',
+    stateMutability: 'view',
+    inputs: [{ name: 'account', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'allowance',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const
+
+export const AAVE_POOL_ABI = [
+  {
+    type: 'function',
+    name: 'supply',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'asset', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+      { name: 'onBehalfOf', type: 'address' },
+      { name: 'referralCode', type: 'uint16' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'withdraw',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'asset', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+      { name: 'to', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const
+
+export const AVAX_TOKEN: TokenRef = TokenDictionary.avalanche.AVAX
+
+export const ERC20_TOKENS: Erc20Token[] = [
+  TokenDictionary.avalanche.USDC,
+  TokenDictionary.avalanche.WAVAX,
+]
+
+export const KNOWN_CONTRACTS: EvmAddress[] = [
+  AvalancheAddresses.USDC,
+  AvalancheAddresses.WAVAX,
+  AvalancheAddresses.aavePool,
+]
+
+export const UNLIMITED_APPROVAL_FLOOR = maxUint256 / 2n
+
+export const RECEIPT_TIMEOUT_MS = 60_000
+
+export const EVM_CHAIN_ID_MISMATCH = 'wrongNetwork'
