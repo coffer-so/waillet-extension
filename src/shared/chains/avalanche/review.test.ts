@@ -1,4 +1,9 @@
-import { encodeFunctionData, maxUint256 } from 'viem'
+import {
+  encodeFunctionData,
+  encodeFunctionResult,
+  maxUint256,
+  toFunctionSelector,
+} from 'viem'
 import type { Hex } from 'viem'
 
 import { AvalancheAddresses, TokenDictionary } from '@/shared/constants/tokens'
@@ -8,7 +13,7 @@ import type { SignRequest } from '@/shared/types/review'
 import { TEST_ADDRESSES } from '@/test-utils/fakes'
 
 import { setAvalancheTransport } from './client'
-import { AAVE_POOL_ABI, ERC20_ABI } from './constants'
+import { AAVE_POOL_ABI, ERC20_ABI, NFT_ABI } from './constants'
 import { reviewEvmRequest } from './review'
 import { createRpcMock, hexQuantity, RpcMockError } from './rpcMock'
 import type { RpcHandler } from './rpcMock'
@@ -16,6 +21,20 @@ import type { RpcHandler } from './rpcMock'
 const owner = TEST_ADDRESSES.avalanche
 const stranger: EvmAddress = '0x1111111111111111111111111111111111111111'
 const usdc = TokenDictionary.avalanche.USDC
+const scam: EvmAddress = '0x2222222222222222222222222222222222222222'
+const drainer: EvmAddress = '0x3333333333333333333333333333333333333333'
+const scamToken = {
+  chain: 'avalanche',
+  id: scam,
+  symbol: 'SCAM',
+  decimals: 18,
+} as const
+const anonymousToken = {
+  chain: 'avalanche',
+  id: scam,
+  symbol: '0x2222…2222',
+  decimals: 0,
+} as const
 const gwei = 10n ** 9n
 const baseFee = 25n * gwei
 const priorityFee = 1n * gwei
@@ -125,6 +144,35 @@ const typedData = (domainChainId: number, primaryType = 'Mail') =>
     }),
   }) satisfies SignRequest
 
+const symbolSelector = toFunctionSelector('symbol()')
+const decimalsSelector = toFunctionSelector('decimals()')
+
+const metadataCall: RpcHandler = (params) => {
+  const { data } = params[0] as { data?: string }
+  if (data === symbolSelector)
+    return encodeFunctionResult({
+      abi: ERC20_ABI,
+      functionName: 'symbol',
+      result: 'SCAM',
+    })
+  if (data === decimalsSelector)
+    return encodeFunctionResult({
+      abi: ERC20_ABI,
+      functionName: 'decimals',
+      result: 18,
+    })
+  return '0x'
+}
+
+const silentMetadataCall: RpcHandler = (params) => {
+  const { data } = params[0] as { data?: string }
+  if (data === symbolSelector || data === decimalsSelector)
+    throw new RpcMockError(3, 'execution reverted', '0x')
+  return '0x'
+}
+
+const tokenCall = (data: Hex) => transaction(scam, data)
+
 afterEach(() => {
   setAvalancheTransport(null)
 })
@@ -168,6 +216,156 @@ describe('reviewEvmRequest', () => {
       },
     ])
     expect(review.warnings).toContain('unlimitedApproval')
+  })
+
+  it('decodes approve(drainer, maxUint256) on a token outside the pinned list', async () => {
+    rpc({ eth_call: metadataCall })
+
+    const review = await reviewEvmRequest(
+      tokenCall(
+        encodeFunctionData({
+          abi: ERC20_ABI,
+          functionName: 'approve',
+          args: [drainer, maxUint256],
+        })
+      ),
+      owner
+    )
+
+    expect(review.status).toBe('ok')
+    expect(review.effects).toEqual([
+      {
+        type: 'approval',
+        token: scamToken,
+        spender: drainer,
+        amount: 'unlimited',
+      },
+    ])
+    expect(review.warnings).toEqual(
+      expect.arrayContaining(['unlimitedApproval', 'unknownContract'])
+    )
+    expect(review.counterparty).toBe(drainer)
+    expect(review.undeterminedReason).toBeNull()
+  })
+
+  it('falls back to the shortened address and 0 decimals when metadata reads fail', async () => {
+    rpc({ eth_call: silentMetadataCall })
+
+    const review = await reviewEvmRequest(
+      tokenCall(
+        encodeFunctionData({
+          abi: ERC20_ABI,
+          functionName: 'increaseAllowance',
+          args: [drainer, 500n],
+        })
+      ),
+      owner
+    )
+
+    expect(review.status).toBe('ok')
+    expect(review.effects).toEqual([
+      {
+        type: 'approval',
+        token: anonymousToken,
+        spender: drainer,
+        amount: 500n,
+      },
+    ])
+    expect(review.warnings).toEqual(['unknownContract'])
+    expect(review.counterparty).toBe(drainer)
+  })
+
+  it('shows the debit of a transfer on a token outside the pinned list', async () => {
+    rpc({ eth_call: metadataCall })
+
+    const review = await reviewEvmRequest(
+      tokenCall(
+        encodeFunctionData({
+          abi: ERC20_ABI,
+          functionName: 'transfer',
+          args: [stranger, 7n],
+        })
+      ),
+      owner
+    )
+
+    expect(review.status).toBe('ok')
+    expect(review.effects).toEqual([
+      { type: 'balance', token: scamToken, delta: -7n },
+    ])
+    expect(review.counterparty).toBe(stranger)
+  })
+
+  it('shows the debit of transferFrom out of the owner account', async () => {
+    rpc({ eth_call: metadataCall })
+
+    const review = await reviewEvmRequest(
+      tokenCall(
+        encodeFunctionData({
+          abi: ERC20_ABI,
+          functionName: 'transferFrom',
+          args: [owner, stranger, 9n],
+        })
+      ),
+      owner
+    )
+
+    expect(review.status).toBe('ok')
+    expect(review.effects).toEqual([
+      { type: 'balance', token: scamToken, delta: -9n },
+    ])
+    expect(review.counterparty).toBe(stranger)
+  })
+
+  it('flags setApprovalForAll(operator, true) as an unlimited approval', async () => {
+    rpc({ eth_call: silentMetadataCall })
+
+    const grant = await reviewEvmRequest(
+      tokenCall(
+        encodeFunctionData({
+          abi: NFT_ABI,
+          functionName: 'setApprovalForAll',
+          args: [drainer, true],
+        })
+      ),
+      owner
+    )
+    const revoke = await reviewEvmRequest(
+      tokenCall(
+        encodeFunctionData({
+          abi: NFT_ABI,
+          functionName: 'setApprovalForAll',
+          args: [drainer, false],
+        })
+      ),
+      owner
+    )
+
+    expect(grant.status).toBe('ok')
+    expect(grant.effects).toEqual([
+      {
+        type: 'approval',
+        token: anonymousToken,
+        spender: drainer,
+        amount: 'unlimited',
+      },
+    ])
+    expect(grant.warnings).toEqual(
+      expect.arrayContaining(['unlimitedApproval', 'unknownContract'])
+    )
+    expect(grant.counterparty).toBe(drainer)
+    expect(revoke.effects).toEqual([])
+    expect(revoke.warnings).toEqual(['unknownContract'])
+    expect(revoke.counterparty).toBe(drainer)
+  })
+
+  it('flags approve at half of maxUint256 as unlimited', async () => {
+    rpc()
+
+    const review = await reviewEvmRequest(approve(maxUint256 / 2n), owner)
+
+    expect(review.effects).toMatchObject([{ amount: 'unlimited' }])
+    expect(review.warnings).toEqual(['unlimitedApproval'])
   })
 
   it('shows the USDC debit of Pool.supply', async () => {

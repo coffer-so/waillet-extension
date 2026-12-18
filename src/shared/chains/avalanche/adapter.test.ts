@@ -10,7 +10,12 @@ import {
 import type { Hex, TransactionSerializedEIP1559 } from 'viem'
 
 import { AvalancheAddresses } from '@/shared/constants/tokens'
-import { ChainNotAllowedError, StaleReviewError } from '@/shared/lib/errors'
+import {
+  ChainNotAllowedError,
+  LockedError,
+  StaleReviewError,
+} from '@/shared/lib/errors'
+import { session } from '@/shared/lib/session/client'
 import type { EvmAddress } from '@/shared/types/chain'
 import { REVIEW_TTL_MS } from '@/shared/types/review'
 import type { SignRequest } from '@/shared/types/review'
@@ -25,11 +30,29 @@ import { setAvalancheTransport } from './client'
 import { ERC20_ABI } from './constants'
 import { createRpcMock, hexQuantity, RpcMockError } from './rpcMock'
 import type { RpcHandler } from './rpcMock'
+import type * as SignModule from './sign'
 
 const builders = vi.hoisted(() => ({ aave: vi.fn(), transfer: vi.fn() }))
+const signers = vi.hoisted(() => ({
+  transaction: vi.fn(),
+  personal: vi.fn(),
+  typed: vi.fn(),
+}))
 
 vi.mock('./aave', () => ({ buildAaveAction: builders.aave }))
 vi.mock('./transfer', () => ({ buildEvmTransfer: builders.transfer }))
+vi.mock('./sign', async (importOriginal) => {
+  const original = await importOriginal<typeof SignModule>()
+  signers.transaction.mockImplementation(original.signEvmTransaction)
+  signers.personal.mockImplementation(original.signEvmPersonalMessage)
+  signers.typed.mockImplementation(original.signEvmTypedData)
+  return {
+    ...original,
+    signEvmTransaction: signers.transaction,
+    signEvmPersonalMessage: signers.personal,
+    signEvmTypedData: signers.typed,
+  }
+})
 
 const owner = TEST_ADDRESSES.avalanche
 const stranger: EvmAddress = '0x1111111111111111111111111111111111111111'
@@ -127,7 +150,15 @@ beforeEach(() => {
   state.nonce = 7
   state.baseFee = 25n * gwei
   state.chainId = '0xa86a'
+  vi.spyOn(session, 'get').mockImplementation(async () => [1, 2, 3])
+  signers.transaction.mockClear()
+  signers.personal.mockClear()
+  signers.typed.mockClear()
 })
+
+const lockSession = () => {
+  vi.spyOn(session, 'get').mockResolvedValue(null)
+}
 
 afterEach(() => {
   setAvalancheTransport(null)
@@ -271,6 +302,51 @@ describe('avalancheAdapter.execute', () => {
       avalancheAdapter.execute(request, createFakeKeys())
     ).rejects.toBeInstanceOf(ChainNotAllowedError)
     expect(sent).toHaveLength(0)
+  })
+
+  it('refuses to sign a transaction when the session locks during the RPC wait', async () => {
+    const lock = { armed: false }
+    const { sent } = rpc({
+      eth_getTransactionCount: () => {
+        if (lock.armed) lockSession()
+        return hexQuantity(state.nonce)
+      },
+    })
+    const request = approveRequest()
+    await avalancheAdapter.review(request, owner)
+    lock.armed = true
+
+    await expect(
+      avalancheAdapter.execute(request, createFakeKeys())
+    ).rejects.toBeInstanceOf(LockedError)
+    expect(signers.transaction).not.toHaveBeenCalled()
+    expect(sent).toHaveLength(0)
+  })
+
+  it('refuses to sign messages once the session has locked', async () => {
+    rpc()
+    const personal: SignRequest = {
+      kind: 'evm.personalSign',
+      source: dappSource,
+      message: '0x68656c6c6f',
+    }
+    const typed: SignRequest = {
+      kind: 'evm.typedData',
+      source: dappSource,
+      typedData: JSON.stringify(typedData),
+    }
+    await avalancheAdapter.review(personal, owner)
+    await avalancheAdapter.review(typed, owner)
+    lockSession()
+
+    await expect(
+      avalancheAdapter.execute(personal, createFakeKeys())
+    ).rejects.toBeInstanceOf(LockedError)
+    await expect(
+      avalancheAdapter.execute(typed, createFakeKeys())
+    ).rejects.toBeInstanceOf(LockedError)
+    expect(signers.personal).not.toHaveBeenCalled()
+    expect(signers.typed).not.toHaveBeenCalled()
   })
 
   it('returns the original hash when sending times out', async () => {
