@@ -87,9 +87,7 @@ describe('side panel router', () => {
     })
     fakeSession.key = [1, 2, 3]
     const router = renderAt(AppRoutes.home)
-    await waitFor(() =>
-      expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    )
+    expect(await screen.findByTestId('chat')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe(AppRoutes.home)
   })
 

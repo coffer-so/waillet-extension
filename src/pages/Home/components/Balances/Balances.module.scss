@@ -1,0 +1,64 @@
+.balances {
+  display: grid;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.title {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: var(--text-caption-lh);
+  letter-spacing: var(--text-caption-ls);
+  text-transform: uppercase;
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-md) 0;
+}
+
+.skeletonValue {
+  margin-left: auto;
+}
+
+.unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  padding: var(--space-lg) 0;
+}
+
+.unavailableText {
+  display: grid;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.unavailableTitle {
+  margin: 0;
+  color: var(--text-color);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: var(--text-small-lh);
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+}
