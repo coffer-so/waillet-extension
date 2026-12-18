@@ -1,3 +1,4 @@
+import type { PriceMap } from '@/shared/api/queries/prices'
 import { ChainDictionary } from '@/shared/config/chains'
 import type { ChainId } from '@/shared/types/chain'
 import { Button } from '@/shared/ui/Button'
@@ -6,12 +7,16 @@ import { Skeleton } from '@/shared/ui/Skeleton'
 import { TokenIcon } from '@/shared/ui/TokenIcon'
 import { formatTokenAmount } from '@/shared/utils/format'
 
+import { formatUsd } from '../../lib/formatUsd'
+import { tokenUsdValue } from '../../lib/portfolio'
+import { useBalances } from '../../lib/useBalances'
+
 import s from './Balances.module.scss'
-import { useBalances } from './lib/useBalances'
 
 type Props = {
   chain: ChainId
   address: string | null
+  prices?: PriceMap | null
 }
 
 const BalancesCopyDictionary = {
@@ -26,7 +31,7 @@ const BalancesCopyDictionary = {
 const SKELETON_ROWS = 2
 
 export const Balances = (props: Props) => {
-  const { chain, address } = props
+  const { chain, address, prices = null } = props
   const { data, loading, refetching, refetch } = useBalances(chain, address)
 
   const renderContent = () => {
@@ -77,16 +82,20 @@ export const Balances = (props: Props) => {
 
     return (
       <ul className={s.list}>
-        {data.balances.map((balance) => (
-          <li key={balance.id}>
-            <ListRow
-              avatar={<TokenIcon symbol={balance.symbol} />}
-              primaryValue={formatTokenAmount(balance.raw, balance.decimals)}
-              subtitle={ChainDictionary[balance.chain].label}
-              title={balance.symbol}
-            />
-          </li>
-        ))}
+        {data.balances.map((balance) => {
+          const usd = tokenUsdValue(balance, prices)
+          return (
+            <li key={balance.id}>
+              <ListRow
+                avatar={<TokenIcon symbol={balance.symbol} />}
+                primaryValue={formatTokenAmount(balance.raw, balance.decimals)}
+                secondaryValue={usd === null ? undefined : formatUsd(usd)}
+                subtitle={ChainDictionary[balance.chain].label}
+                title={balance.symbol}
+              />
+            </li>
+          )
+        })}
       </ul>
     )
   }

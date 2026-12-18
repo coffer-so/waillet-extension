@@ -5,11 +5,13 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 
+import { ModalProvider } from '@/providers/ModalProvider'
 import { NetworkProvider, useNetwork } from '@/providers/NetworkProvider'
 import type { ChainChangeListener } from '@/providers/NetworkProvider'
 import type { SessionContextValue } from '@/providers/SessionProvider'
 import { getChainAdapter } from '@/shared/chains'
 import { AppRoutes } from '@/shared/constants/routes'
+import { SolanaMints } from '@/shared/constants/tokens'
 import type { ChainId } from '@/shared/types/chain'
 import { createFakeAdapter, TEST_ADDRESSES } from '@/test-utils/fakes'
 
@@ -26,12 +28,33 @@ vi.mock('@/providers/SessionProvider', () => ({
 vi.mock('@/shared/chains', () => ({ getChainAdapter: vi.fn() }))
 
 vi.mock('@/pages/Home/components/Chat', () => ({
-  Chat: () => <div data-testid="chat" />,
+  Chat: (props: { draft?: { text: string } | null }) => {
+    const { draft } = props
+    return (
+      <input aria-label="Ask the agent" readOnly value={draft?.text ?? ''} />
+    )
+  },
 }))
 
 const getBalances = vi.fn((chain: ChainId) =>
   createFakeAdapter(chain).getBalances('')
 )
+
+const fetchMock = vi.fn<typeof fetch>()
+
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+
+const pricesOk = async (input: Parameters<typeof fetch>[0]) =>
+  String(input).includes('coingecko')
+    ? jsonResponse({ 'avalanche-2': { usd: 20, usd_24h_change: 0 } })
+    : jsonResponse({
+        [SolanaMints.wSOL]: { usdPrice: 100, priceChange24h: 25 },
+        [SolanaMints.USDC]: { usdPrice: 1, priceChange24h: 0 },
+      })
 
 const Subscriber = (props: { listener: ChainChangeListener }) => {
   const { listener } = props
@@ -62,7 +85,9 @@ const renderHome = (listener: ChainChangeListener = () => undefined) => {
   render(
     <QueryClientProvider client={client}>
       <NetworkProvider>
-        <RouterProvider router={router} />
+        <ModalProvider>
+          <RouterProvider router={router} />
+        </ModalProvider>
       </NetworkProvider>
     </QueryClientProvider>
   )
@@ -88,56 +113,132 @@ describe('Home', () => {
         },
       })
     )
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(pricesOk)
+    vi.stubGlobal('fetch', fetchMock)
   })
 
-  it('shows the active chain address and a Mainnet badge', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the account capsule without chain tabs or a lock button', async () => {
     renderHome()
     const header = await screen.findByRole('banner')
-    expect(within(header).getByTitle(TEST_ADDRESSES.solana)).toBeInTheDocument()
-    expect(within(header).getByText('HAgk…Kpqk')).toBeInTheDocument()
-    expect(within(header).getByText('Mainnet')).toBeInTheDocument()
-    expect(screen.getByTestId('chat')).toBeInTheDocument()
+    expect(within(header).getByText('Account 1')).toBeInTheDocument()
+    expect(within(header).getByText('HAgk…Kpqk')).toHaveAttribute(
+      'title',
+      TEST_ADDRESSES.solana
+    )
+    expect(
+      within(header).getByRole('button', { name: 'Copy address' })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Lock' })
+    ).not.toBeInTheDocument()
   })
 
-  it('switching the tab changes the address and the balances query key', async () => {
+  it('sums every priced token of both chains into the total with the 24h change', async () => {
+    renderHome()
+    const total = await screen.findByRole('region', { name: 'Total balance' })
+    expect(within(total).getByText('$274.00')).toBeInTheDocument()
+    expect(within(total).getByText('+$30.00')).toBeInTheDocument()
+    expect(within(total).getByText('+12.30%')).toBeInTheDocument()
+    expect(getBalances).toHaveBeenCalledWith('solana')
+    expect(getBalances).toHaveBeenCalledWith('avalanche')
+    expect(await screen.findByText('$150.00')).toBeInTheDocument()
+    expect(screen.getByText('1.5')).toBeInTheDocument()
+  })
+
+  it('keeps amounts and shows a dash when prices fail', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({}, 500))
+    renderHome()
+    const total = await screen.findByRole('region', { name: 'Total balance' })
+    expect(within(total).getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('1.5')).toBeInTheDocument()
+    expect(screen.queryByText('$150.00')).not.toBeInTheDocument()
+  })
+
+  it('switches the account to Avalanche from the capsule dropdown', async () => {
     const user = userEvent.setup()
-    const { client } = renderHome()
+    const listener = vi.fn()
+    const { client } = renderHome(listener)
     expect(await screen.findByText('SOL')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Account 1/ }))
+    const menu = screen.getByRole('menu')
     expect(
-      client.getQueryData(['balances', 'solana', TEST_ADDRESSES.solana])
-    ).toBeDefined()
+      within(menu).getByRole('menuitem', { name: /Solana/ })
+    ).toHaveAttribute('aria-current', 'true')
+    await user.click(within(menu).getByRole('menuitem', { name: /Avalanche/ }))
 
-    await user.click(screen.getByRole('tab', { name: 'Avalanche' }))
-
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(
       await screen.findByTitle(TEST_ADDRESSES.avalanche)
     ).toBeInTheDocument()
     expect(screen.queryByTitle(TEST_ADDRESSES.solana)).not.toBeInTheDocument()
     expect(await screen.findByText('AVAX')).toBeInTheDocument()
+    expect(listener).toHaveBeenCalledOnce()
+    expect(listener).toHaveBeenCalledWith('avalanche')
     expect(
       client.getQueryData(['balances', 'avalanche', TEST_ADDRESSES.avalanche])
     ).toBeDefined()
-    expect(getChainAdapter).toHaveBeenLastCalledWith('avalanche')
-    expect(screen.getByRole('tab', { name: 'Avalanche' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
   })
 
-  it('notifies onChainChange subscribers on a tab switch', async () => {
-    const user = userEvent.setup()
-    const listener = vi.fn()
-    renderHome(listener)
-    await user.click(await screen.findByRole('tab', { name: 'Avalanche' }))
-    expect(listener).toHaveBeenCalledOnce()
-    expect(listener).toHaveBeenCalledWith('avalanche')
-  })
-
-  it('locks from the header', async () => {
+  it('opens the agent sheet from Ask agent and closes it with the button or the backdrop', async () => {
     const user = userEvent.setup()
     renderHome()
-    await user.click(await screen.findByRole('button', { name: 'Lock' }))
-    expect(session.current?.lock).toHaveBeenCalledOnce()
+    expect(
+      screen.queryByRole('dialog', { name: 'Agent' })
+    ).not.toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: 'Ask agent' }))
+    const sheet = screen.getByRole('dialog', { name: 'Agent' })
+    expect(within(sheet).getByLabelText('Ask the agent')).toHaveValue('')
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Close agent' }))
+    expect(
+      screen.queryByRole('dialog', { name: 'Agent' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('banner')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Agent' }))
+    expect(screen.getByRole('dialog', { name: 'Agent' })).toBeInTheDocument()
+    await user.click(screen.getByTestId('agent-sheet-backdrop'))
+    expect(
+      screen.queryByRole('dialog', { name: 'Agent' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('prefills the agent input from Send and Swap', async () => {
+    const user = userEvent.setup()
+    renderHome()
+
+    await user.click(await screen.findByRole('button', { name: 'Send' }))
+    const sheet = screen.getByRole('dialog', { name: 'Agent' })
+    expect(within(sheet).getByLabelText('Ask the agent')).toHaveValue('Send ')
+
+    await user.click(screen.getByRole('button', { name: 'Close agent' }))
+    await user.click(screen.getByRole('button', { name: 'Swap' }))
+    expect(screen.getByLabelText('Ask the agent')).toHaveValue('Swap ')
+  })
+
+  it('shows both full addresses in the Receive modal', async () => {
+    const user = userEvent.setup()
+    renderHome()
+    await user.click(await screen.findByRole('button', { name: 'Receive' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Receive' })
+    expect(within(dialog).getByText('Solana')).toBeInTheDocument()
+    expect(within(dialog).getByText(TEST_ADDRESSES.solana)).toBeInTheDocument()
+    expect(within(dialog).getByText('Avalanche')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(TEST_ADDRESSES.avalanche)
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getAllByRole('button', { name: 'Copy' })
+    ).toHaveLength(2)
   })
 
   it('opens settings from the header', async () => {

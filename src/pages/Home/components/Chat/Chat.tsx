@@ -8,11 +8,17 @@ import { Button } from '@/shared/ui/Button'
 import s from './Chat.module.scss'
 import { ChatComposer, ChatMessages } from './components'
 import { ChatCopyDictionary } from './constants'
+import type { ChatDraft } from './constants'
 import { useAgentChat } from './hooks/useAgentChat'
 import { useProposals } from './hooks/useProposals'
 import { buildProposals } from './lib/buildProposals'
 
-export const Chat = () => {
+type Props = {
+  draft?: ChatDraft | null
+}
+
+export const Chat = (props: Props) => {
+  const { draft = null } = props
   const { activeChain, onChainChange } = useNetwork()
   const { addresses } = useSession()
   const chat = useAgentChat()
@@ -64,6 +70,7 @@ export const Chat = () => {
       {chat.locked && <UnlockPrompt onUnlocked={chat.onUnlocked} />}
       <div className={s.dock}>
         <ChatComposer
+          draft={draft}
           onSend={(message) => void handleSend(message)}
           sending={chat.loading}
         />
