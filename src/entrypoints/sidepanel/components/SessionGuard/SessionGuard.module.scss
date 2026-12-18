@@ -1,0 +1,7 @@
+@use 'mixins' as *;
+
+.screen {
+  @include center-content;
+  min-height: 100dvh;
+  color: var(--accent-link);
+}

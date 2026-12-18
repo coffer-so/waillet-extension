@@ -1,0 +1,13 @@
+.body {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+}
+
+.error {
+  margin: var(--space-lg) 0 0;
+  color: var(--error-color);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-lh);
+}

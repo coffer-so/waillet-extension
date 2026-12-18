@@ -1,0 +1,39 @@
+@use 'mixins' as *;
+
+.welcome {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2xl);
+}
+
+.hero {
+  @include center-content;
+  flex: 1;
+  gap: var(--space-lg);
+  text-align: center;
+}
+
+.logo {
+  width: 64px;
+  height: 64px;
+  color: var(--accent-link);
+}
+
+.title {
+  @include type-display(s);
+  margin: 0;
+  color: var(--text-color);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+}
+
+.actions {
+  display: grid;
+  gap: var(--space-lg);
+}

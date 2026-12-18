@@ -1,0 +1,44 @@
+@use 'mixins' as *;
+
+.step {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2xl);
+  min-height: 0;
+}
+
+.back {
+  align-self: flex-start;
+}
+
+.header {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.title {
+  @include type(text-title, display);
+  margin: 0;
+  color: var(--text-color);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-height: 0;
+}
+
+.footer {
+  display: grid;
+  gap: var(--space-lg);
+}
