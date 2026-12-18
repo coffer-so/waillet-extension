@@ -1,4 +1,8 @@
+import { use } from 'react'
+
 import type { ChainId } from '@/shared/types/chain'
+
+import { NetworkContext } from './NetworkContext'
 
 export type ChainChangeListener = (chain: ChainId) => void
 
@@ -9,5 +13,7 @@ export type NetworkContextValue = {
 }
 
 export const useNetwork = (): NetworkContextValue => {
-  throw new Error('not implemented')
+  const value = use(NetworkContext)
+  if (!value) throw new Error('useNetwork must be used inside NetworkProvider')
+  return value
 }

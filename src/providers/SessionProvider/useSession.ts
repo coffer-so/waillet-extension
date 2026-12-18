@@ -1,4 +1,8 @@
+import { use } from 'react'
+
 import type { WalletAddresses } from '@/shared/types/chain'
+
+import { SessionContext } from './SessionContext'
 
 export type SessionStatus = 'loading' | 'noWallet' | 'locked' | 'unlocked'
 
@@ -12,5 +16,7 @@ export type SessionContextValue = {
 }
 
 export const useSession = (): SessionContextValue => {
-  throw new Error('not implemented')
+  const value = use(SessionContext)
+  if (!value) throw new Error('useSession must be used inside SessionProvider')
+  return value
 }
