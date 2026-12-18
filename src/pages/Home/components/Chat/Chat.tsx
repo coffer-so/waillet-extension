@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
+import cn from 'classnames'
+
 import { UnlockPrompt } from '@/features/ActionReview'
 
 import s from './Chat.module.scss'
@@ -18,6 +20,7 @@ export const Chat = (props: Props) => {
   const chat = useAgentChat()
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const typing = chat.status === 'submitted'
+  const started = typing || chat.data.length > 0
 
   useLayoutEffect(() => {
     const element = scrollRef.current
@@ -25,7 +28,7 @@ export const Chat = (props: Props) => {
   }, [chat.data, typing])
 
   return (
-    <section className={s.chat}>
+    <section className={cn(s.chat, { [s.started as string]: started })}>
       <div ref={scrollRef} className={s.messages}>
         <ChatMessages
           messages={chat.data}
@@ -38,6 +41,7 @@ export const Chat = (props: Props) => {
         {aboveComposer}
         <ChatComposer draft={draft} onSend={chat.send} sending={chat.loading} />
       </div>
+      <div aria-hidden className={s.spacer} />
     </section>
   )
 }
