@@ -5,4 +5,5 @@ export const StorageKeys = {
   activeChain: 'activeChain',
   grants: 'grants',
   theme: 'theme',
+  accountName: 'accountName',
 } as const

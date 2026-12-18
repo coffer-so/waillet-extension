@@ -174,6 +174,7 @@ export const SessionProvider = (props: Props) => {
           StorageKeys.grants,
           StorageKeys.addresses,
           StorageKeys.activeChain,
+          StorageKeys.accountName,
         ])
         setState({ status: 'noWallet', addresses: null })
       }),

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { ModalProvider } from '@/providers/ModalProvider'
 import { NetworkProvider, useNetwork } from '@/providers/NetworkProvider'
@@ -15,6 +16,7 @@ import { buildSolanaTransfer } from '@/shared/chains/solana/transfer'
 import type * as TransferModule from '@/shared/chains/solana/transfer'
 import { AppRoutes } from '@/shared/constants/routes'
 import { SolanaMints } from '@/shared/constants/tokens'
+import { StorageKeys } from '@/shared/lib/messaging/storageKeys'
 import type { ChainId } from '@/shared/types/chain'
 import {
   createFakeAdapter,
@@ -290,6 +292,27 @@ describe('Home', () => {
     expect(
       within(dialog).queryByRole('img', { name: 'QR code of the address' })
     ).not.toBeInTheDocument()
+  })
+
+  it('renames the account locally from the account menu', async () => {
+    const user = userEvent.setup()
+    renderHome()
+    await user.click(await screen.findByRole('button', { name: /Account 1/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Rename account' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rename account' })
+    const input = within(dialog).getByLabelText('Account name')
+    await user.clear(input)
+    await user.type(input, 'Trading')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(
+      await screen.findByRole('button', { name: /Trading/ })
+    ).toBeInTheDocument()
+    expect(
+      (await fakeBrowser.storage.local.get(StorageKeys.accountName))[
+        StorageKeys.accountName
+      ]
+    ).toBe('Trading')
   })
 
   it('opens settings from the header', async () => {

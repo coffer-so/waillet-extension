@@ -161,3 +161,15 @@
   height: 14px;
   color: var(--accent-link);
 }
+
+.divider {
+  height: 1px;
+  margin: var(--space-2xs) var(--space-sm);
+  background: var(--border-color);
+}
+
+.rename {
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  line-height: var(--text-small-lh);
+}

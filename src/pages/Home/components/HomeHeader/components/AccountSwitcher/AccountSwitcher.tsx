@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 import cn from 'classnames'
 
+import { useModal } from '@/providers/ModalProvider'
 import { useNetwork } from '@/providers/NetworkProvider'
 import copySvg from '@/shared/assets/icons/actions/copy.svg?raw'
 import chevronDownSvg from '@/shared/assets/icons/arrows/chevron-down.svg?raw'
@@ -13,11 +14,13 @@ import { Icon } from '@/shared/ui/Icon'
 import { shortenAddress } from '@/shared/utils/format'
 
 import s from './AccountSwitcher.module.scss'
+import { RenameAccountModal } from './components/RenameAccountModal'
+import { useAccountName } from './lib/useAccountName'
 
 type Props = { addresses: WalletAddresses }
 
 const AccountSwitcherCopyDictionary = {
-  account: 'Account 1',
+  rename: 'Rename account',
   copy: 'Copy address',
   copied: 'Address copied',
   accounts: 'Accounts',
@@ -29,6 +32,8 @@ export const AccountSwitcher = (props: Props) => {
   const { addresses } = props
   const { activeChain, setActiveChain } = useNetwork()
   const { copy, copied } = useClipboard()
+  const { openModal } = useModal()
+  const name = useAccountName()
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -67,9 +72,7 @@ export const AccountSwitcher = (props: Props) => {
           type="button"
         >
           <span className={s.text}>
-            <span className={s.name}>
-              {AccountSwitcherCopyDictionary.account}
-            </span>
+            <span className={s.name}>{name}</span>
             <span className={s.address} title={address}>
               {shortenAddress(address)}
             </span>
@@ -125,6 +128,18 @@ export const AccountSwitcher = (props: Props) => {
               </button>
             )
           })}
+          <div className={s.divider} role="separator" />
+          <button
+            className={cn(s.option, s.rename)}
+            onClick={() => {
+              setOpen(false)
+              openModal(RenameAccountModal, { name })
+            }}
+            role="menuitem"
+            type="button"
+          >
+            {AccountSwitcherCopyDictionary.rename}
+          </button>
         </div>
       )}
     </div>
