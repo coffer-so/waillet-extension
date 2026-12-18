@@ -1,0 +1,10 @@
+.composer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
